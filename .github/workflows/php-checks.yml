@@ -27,3 +27,6 @@ jobs:
 
       - name: Test public URL validation
         run: php tests/public_url.php
+
+      - name: Test CSRF token validation
+        run: php tests/csrf_protection.php
