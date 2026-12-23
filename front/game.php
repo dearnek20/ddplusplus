@@ -6,7 +6,7 @@ require_once __DIR__ . '/site_url.php';
 require_once __DIR__ . '/csrf.php';
 
 if (!ddpp_get_session_user($dbh)) {
-    header("Location: /logout.php", true, 303);
+    header("Location: /", true, 303);
     exit;
 }
 
