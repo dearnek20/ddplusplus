@@ -5,13 +5,14 @@ require_once __DIR__ . '/csrf.php';
 $submittedCsrfToken = isset($_POST['csrf_token']) && is_string($_POST['csrf_token'])
     ? $_POST['csrf_token']
     : null;
-if (
-    !isset($_SERVER['REQUEST_METHOD']) ||
-    $_SERVER['REQUEST_METHOD'] !== 'POST' ||
-    !ddpp_validate_csrf_token($submittedCsrfToken)
-) {
+if (!isset($_SERVER['REQUEST_METHOD']) || $_SERVER['REQUEST_METHOD'] !== 'POST') {
     http_response_code(405);
     header('Allow: POST');
+    exit;
+}
+
+if (!ddpp_validate_csrf_token($submittedCsrfToken)) {
+    http_response_code(403);
     exit;
 }
 
