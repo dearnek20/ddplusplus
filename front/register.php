@@ -15,7 +15,7 @@ if (isset($_SESSION['userId']) || isset($_SESSION['ticket'])) {
 }
 
 function checkRegister($username, $password, $dbh) {
-  if (preg_match("/[^a-z,A-Z,0-9,а-я,А-Я,\\_]/u", $username)) {
+  if (preg_match('/\\A[a-zA-Z0-9а-яА-Я_]+\\z/uD', $username) !== 1) {
     $error = "Ваш логин содержит недопустимые символы.";
   } else if (mb_strlen($username) < 3) {
     $error = "Короткий логин";
@@ -50,7 +50,11 @@ if (isset($_POST['username'], $_POST['password'])) {
     $ticket = generateTicket();
     $bginv = ';339;349;430;431;';
 
-    $query = $dbh->prepare("INSERT INTO users(USERNAME, PASSWORD, ROLEFLAGS, LEVEL, AVATAR, TICKET, INVENTORY, REGDATE, BGInv) VALUES(:nick, :pass, :role, :lvl, :ava, :ticket, :inv, :regdate, :bginv)");
+    $query = $dbh->prepare(
+      "INSERT INTO users
+       (USERNAME, PASSWORD, ROLEFLAGS, LEVEL, AVATAR, TICKET, INVENTORY, REGDATE, BGInv)
+       VALUES (:nick, :pass, :role, :lvl, :ava, :ticket, :inv, :regdate, :bginv)"
+    );
     $query->bindValue('nick', $_POST['username'], PDO::PARAM_STR);
     $query->bindValue('pass', $hash, PDO::PARAM_STR);
     $query->bindValue('role', 2, PDO::PARAM_INT);
@@ -60,14 +64,37 @@ if (isset($_POST['username'], $_POST['password'])) {
     $query->bindValue('inv', $inv, PDO::PARAM_STR);
     $query->bindValue('regdate', $date, PDO::PARAM_STR);
     $query->bindValue('bginv', $bginv, PDO::PARAM_STR);
-    if (!$query->execute()) exit;
 
-    session_regenerate_id(true);
-    $_SESSION["ticket"] = $ticket;
-    $_SESSION["roleflags"] = 2;
-    $_SESSION["userId"] = (int)$dbh->lastInsertId();
-    header("Location: /");
-    exit;
+    try {
+      $inserted = $query->execute();
+    } catch (PDOException $exception) {
+      if ($exception->getCode() !== '23000') {
+        throw $exception;
+      }
+
+      // The unique index is the final guard against two simultaneous
+      // registrations choosing the same username.
+      $duplicate = $dbh->prepare("SELECT ID FROM users WHERE USERNAME = :nick LIMIT 1");
+      $duplicate->bindValue('nick', $_POST['username'], PDO::PARAM_STR);
+      $duplicate->execute();
+
+      if ($duplicate->fetch(PDO::FETCH_ASSOC)) {
+        $error = 'Игрок с таким ником уже существует';
+      } else {
+        $error = 'Не удалось создать аккаунт. Повторите попытку.';
+      }
+      $inserted = false;
+    }
+
+    if ($inserted) {
+      session_regenerate_id(true);
+      $_SESSION["ticket"] = $ticket;
+      $_SESSION["roleflags"] = 2;
+      $_SESSION["userId"] = (int)$dbh->lastInsertId();
+      header("Location: /");
+      exit;
+    }
+  }
 }
 ?>
 <!DOCTYPE html>
@@ -84,8 +111,10 @@ if (isset($_POST['username'], $_POST['password'])) {
          <form action="" method="POST">
             <p class="message"><?php if (isset($error)) echo htmlspecialchars($error, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></p>
             <h1>Регистрация</h1>
-            <input name="username" minlength="3" maxlength="16" placeholder="Логин" /><br/>
-            <input name="password" type="password" minlength="6" maxlength="32" placeholder="Пароль" /><br/>
+            <input name="username" minlength="3" maxlength="16" placeholder="Логин" />
+            <br/>
+            <input name="password" type="password" minlength="6" maxlength="32" placeholder="Пароль" />
+            <br/>
             <br/>
             <button class="meow-btn" type="submit" style="display: inline-block;" name="btnLogin">ОК</button>&nbsp;<a href="/" class="meow-btn" style="text-decoration: none; background: #ff8787; display: inline-block;">Назад</a><br/>
          </form>
