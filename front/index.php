@@ -26,7 +26,44 @@ if (isset($_POST["username"], $_POST["password"])) {
     if (!$fetched) {
       $error = "Нет такого смешарика";
     } else {
-      if (password_verify(md5($_POST["password"]), $fetched["PASSWORD"])) {
+      $submittedPassword = $_POST["password"];
+      $storedHash = (string)$fetched["PASSWORD"];
+
+      // New accounts hash the password directly. Existing installations used
+      // password_hash(md5(password)); accept that format and upgrade it on login.
+      $passwordVerified = password_verify($submittedPassword, $storedHash);
+      $legacyPasswordVerified = false;
+
+      if (!$passwordVerified) {
+        $legacyPasswordVerified = password_verify(md5($submittedPassword), $storedHash);
+        $passwordVerified = $legacyPasswordVerified;
+      }
+
+      if ($passwordVerified) {
+        if (
+          $legacyPasswordVerified ||
+          password_needs_rehash($storedHash, PASSWORD_DEFAULT)
+        ) {
+          // Bcrypt (the portable PASSWORD_DEFAULT on most supported hosts)
+          // uses at most 72 input bytes. New registration enforces that limit.
+          // Keep older longer passwords working, but do not migrate them to a
+          // hash that would silently truncate their input.
+          if (!$legacyPasswordVerified || strlen($submittedPassword) <= 72) {
+            $newPasswordHash = password_hash($submittedPassword, PASSWORD_DEFAULT);
+            if ($newPasswordHash !== false) {
+              $upgrade = $dbh->prepare(
+                'UPDATE users SET PASSWORD = :new_hash
+                 WHERE ID = :id AND PASSWORD = :old_hash'
+              );
+              $upgrade->execute(array(
+                'new_hash' => $newPasswordHash,
+                'id' => (int)$fetched["ID"],
+                'old_hash' => $storedHash
+              ));
+            }
+          }
+        }
+
         $token = generateTicket();
 
         $updTik = $dbh->prepare("UPDATE users SET TICKET = :token WHERE ID = :id");
