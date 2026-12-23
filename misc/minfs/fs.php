@@ -1,93 +1,162 @@
 <?php
 /*
-	минимальный ресурсный сервер
-	(c) Дейзи, Jjck
-*/
-if(!isset($_GET['filename'])) die;
-define('root','https://www.smeshariki.ru/fs/');
-define('fname', $_GET['filename']);
+ * Минимальное ресурсное хранилище DD++.
+ * Загружает ресурс из официального каталога и сохраняет локальную копию.
+ */
 
-function validate_name($filename) {
-	if (strlen($filename) > 255) return false; // no mb_* since we check bytes
-	$invalidCharacters = '|\'\\?*&<";:>+[]=/!';
-	if (strpbrk($filename, $invalidCharacters) !== false) return false;
-	$path_info = pathinfo('./' . $filename);
-	if($path_info['extension'] !== 'swf' && $path_info['extension'] !== 'png' && $path_info['extension'] !== 'jpg') return false;
-	return true;
+$upstreamBase = 'https://www.smeshariki.ru/fs/';
+
+function minfs_valid_name($filename)
+{
+    if (!is_string($filename) || $filename === '' || strlen($filename) > 512) {
+        return false;
+    }
+
+    if (!preg_match('//u', $filename)) {
+        return false;
+    }
+
+    // Allow nested resource paths, but never filesystem/query metacharacters.
+    if (!preg_match('~\A[\p{L}\p{N}_ .()\-]+(?:/[\p{L}\p{N}_ .()\-]+)*\z~uD', $filename)) {
+        return false;
+    }
+
+    foreach (explode('/', $filename) as $segment) {
+        if ($segment === '' || $segment === '.' || $segment === '..' ||
+            strlen($segment) > 255 || trim($segment) !== $segment) {
+            return false;
+        }
+    }
+
+    $extension = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
+    return in_array($extension, array('swf', 'png', 'jpg', 'jpeg'), true);
 }
 
-function sendBack($filename) {
-	switch(pathinfo('./' . $filename)['extension']) {
-		case "swf":
-			$content_type = "application/x-shockwave-flash";
-			break;
-		case "png":
-			$content_type = "image/png";
-			break;
-		case "jpg":
-			$content_type = "image/jpeg";
-			break;
-		default:
-			$content_type = "application/octet-stream";
-	}
-	header("Content-Type: $content_type");
-
-	$size = filesize('./' . $filename);
-	header('Content-Length: ' . $size);
-	header("Cache-control: public");
-	header("Expires: " . gmdate("D, d M Y H:i:s", time() + 60*60*4) . " GMT");
-	readfile('./' . $filename);
+function minfs_content_type($filename)
+{
+    switch (strtolower(pathinfo($filename, PATHINFO_EXTENSION))) {
+        case 'swf':
+            return 'application/x-shockwave-flash';
+        case 'png':
+            return 'image/png';
+        case 'jpg':
+        case 'jpeg':
+            return 'image/jpeg';
+        default:
+            return 'application/octet-stream';
+    }
 }
 
-function detect_encoding($string) { 
-	static $list = array('utf-8', 'windows-1251');
-  
-	foreach ($list as $item) {
-	  $sample = iconv($item, $item, $string);
-	  if (md5($sample) == md5($string))
-		return $item;
-	}
-	return null;
+function minfs_send_file($path, $filename)
+{
+    if (!is_file($path) || !is_readable($path)) {
+        http_response_code(404);
+        exit;
+    }
+
+    clearstatcache(true, $path);
+    $size = filesize($path);
+    if ($size === false) {
+        http_response_code(500);
+        exit;
+    }
+
+    header('Content-Type: ' . minfs_content_type($filename));
+    header('Content-Length: ' . $size);
+    header('Cache-Control: public, max-age=14400');
+    header('Expires: ' . gmdate('D, d M Y H:i:s', time() + 14400) . ' GMT');
+    header('X-Content-Type-Options: nosniff');
+    readfile($path);
+    exit;
 }
 
-function check_exists($filename) {
-	$filename = urldecode($filename); // на всякий случай 
-
-	if(detect_encoding($filename) == 'windows-1251') $filename = iconv('Windows-1251', 'UTF-8', $filename); // возможный фикс проблем с кодировкой на некоторых браузерах
-
-	return file_exists("./" . $filename);
+function minfs_remote_url($base, $filename)
+{
+    $segments = explode('/', $filename);
+    $encoded = array_map('rawurlencode', $segments);
+    return $base . implode('/', $encoded);
 }
 
-function check_404($filename) {
-	$ch = curl_init();
-	curl_setopt($ch, CURLOPT_URL, root . $filename);
-	curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-	$res = curl_exec($ch);
-	$code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+function minfs_download($url, $target)
+{
+    if (!function_exists('curl_init')) {
+        http_response_code(503);
+        exit;
+    }
 
-	return $code == 404; 
+    $directory = dirname($target);
+    if (!is_dir($directory) && !@mkdir($directory, 0755, true) && !is_dir($directory)) {
+        http_response_code(503);
+        exit;
+    }
+
+    $temporaryPath = tempnam($directory, '.fs-cache-');
+    if ($temporaryPath === false) {
+        http_response_code(503);
+        exit;
+    }
+
+    $output = @fopen($temporaryPath, 'wb');
+    if ($output === false) {
+        @unlink($temporaryPath);
+        http_response_code(503);
+        exit;
+    }
+
+    $curl = curl_init($url);
+    curl_setopt_array($curl, array(
+        CURLOPT_FILE => $output,
+        CURLOPT_FOLLOWLOCATION => true,
+        CURLOPT_MAXREDIRS => 4,
+        CURLOPT_CONNECTTIMEOUT => 10,
+        CURLOPT_TIMEOUT => 60,
+        CURLOPT_FAILONERROR => false,
+        CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
+        CURLOPT_REDIR_PROTOCOLS => CURLPROTO_HTTPS,
+        CURLOPT_USERAGENT => 'DDPlusPlus-MinFS/1.0',
+        CURLOPT_SSL_VERIFYPEER => true,
+        CURLOPT_SSL_VERIFYHOST => 2
+    ));
+
+    $success = curl_exec($curl);
+    $status = (int)curl_getinfo($curl, CURLINFO_HTTP_CODE);
+    curl_close($curl);
+    fclose($output);
+
+    clearstatcache(true, $temporaryPath);
+    $size = is_file($temporaryPath) ? filesize($temporaryPath) : false;
+
+    if ($success === false || $status !== 200 || $size === false || $size <= 0) {
+        @unlink($temporaryPath);
+        http_response_code($status === 404 ? 404 : 502);
+        exit;
+    }
+
+    if (!@rename($temporaryPath, $target)) {
+        @unlink($temporaryPath);
+        http_response_code(503);
+        exit;
+    }
 }
 
-function download($filename) {
-	$ch = curl_init();
-	$file = fopen("./" . $filename, "w");
-	curl_setopt($ch, CURLOPT_URL, root . $filename);
-	curl_setopt($ch, CURLOPT_HEADER, 0);
-	curl_setopt($ch, CURLOPT_BUFFERSIZE, 65536);
-	curl_setopt($ch, CURLOPT_FOLLOWLOCATION, true);
-	curl_setopt($ch, CURLOPT_NOPROGRESS, true);
-	curl_setopt($ch, CURLOPT_FILE, $file);
-	curl_exec($ch);
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') {
+    header('Allow: GET');
+    http_response_code(405);
+    exit;
 }
 
-if(!validate_name(fname)) die;
-
-if(check_exists(fname)) {
-	sendBack(fname);
-} else if(!check_404(fname)) {
-	download(fname);
-	sendBack(fname);
-} else {
-	http_response_code(404);
+if (!isset($_GET['filename']) || !minfs_valid_name($_GET['filename'])) {
+    http_response_code(400);
+    exit;
 }
-?>
+
+$filename = $_GET['filename'];
+$localPath = __DIR__ . DIRECTORY_SEPARATOR .
+    str_replace('/', DIRECTORY_SEPARATOR, $filename);
+
+if (is_file($localPath)) {
+    minfs_send_file($localPath, $filename);
+}
+
+minfs_download(minfs_remote_url($upstreamBase, $filename), $localPath);
+minfs_send_file($localPath, $filename);
