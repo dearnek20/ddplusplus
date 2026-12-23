@@ -44,7 +44,12 @@ if (isset($_POST['username'], $_POST['password'])) {
 
   if (empty($error)) {
     $ava = "IsBodyPart>true|BodyPartTypeId>5|MediaResourceID>67|LayerID>25|BodyPartId>30|Id>30|Color>NaN;IsBodyPart>true|BodyPartTypeId>6|MediaResourceID>68|LayerID>39|BodyPartId>31|Id>31|Color>16762375;IsBodyPart>true|BodyPartTypeId>7|MediaResourceID>74|LayerID>29|BodyPartId>40|Id>40|Color>NaN;IsBodyPart>true|BodyPartTypeId>8|MediaResourceID>98|LayerID>49|BodyPartId>73|Id>73|Color>NaN;IsBodyPart>true|BodyPartTypeId>2|MediaResourceID>55|LayerID>9|BodyPartId>1|Id>1|Color>NaN;IsBodyPart>true|BodyPartTypeId>3|MediaResourceID>56|LayerID>19|BodyPartId>2|Id>2|Color>16762375;IsBodyPart>false|GoodID>8712|MediaResourceID>27527|GoodTypeID>4|LayerID>45|Id>8712;IsBodyPart>false|GoodID>9235|MediaResourceID>29235|GoodTypeID>94|LayerID>57|Id>9235";
-    $inv = "";
+    // The starter avatar already wears good 8712 (hairstyle) and good 9235
+    // (Sharafon, LayerId 57). They must also exist in INVENTORY, otherwise
+    // they are missing from the wardrobe and a Sharafon cannot be re-equipped
+    // after the player changes appearance. Format matches objInvToStr():
+    // seven tab slots separated by ";", items inside a tab separated by "<".
+    $inv = ';<ID>8712|IsUsed>1|IsLimited>0|GoodID>8712|Date>2018-12-28T19:50:31.107|MediaResourceID>27527|TextResourceID>27393;;;;;<ID>9235|IsUsed>1|IsLimited>0|GoodID>9235|Date>2018-12-28T19:50:31.107|MediaResourceID>29235|TextResourceID>29271';
     $hash = password_hash($_POST["password"], PASSWORD_DEFAULT);
     $date = date("Y-m-d") . "T" . date("H-i-s") . ".0";
     $ticket = generateTicket();

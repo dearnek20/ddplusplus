@@ -51,6 +51,29 @@ CREATE TABLE `users` (
   `HOUSE_STR` longtext COLLATE utf8mb4_bin
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
+-- --------------------------------------------------------
+
+--
+-- Persistent friends and incoming friendship requests
+--
+
+CREATE TABLE `friend_requests` (
+  `USER_ID` int(11) NOT NULL,
+  `FRIEND_ID` int(11) NOT NULL,
+  `CREATED_AT` datetime NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`USER_ID`, `FRIEND_ID`),
+  KEY `idx_friend_requests_target` (`FRIEND_ID`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE `friendships` (
+  `USER_ID` int(11) NOT NULL,
+  `FRIEND_ID` int(11) NOT NULL,
+  `IS_BEST` tinyint(1) NOT NULL DEFAULT 0,
+  `CREATED_AT` datetime NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`USER_ID`, `FRIEND_ID`),
+  KEY `idx_friendships_friend` (`FRIEND_ID`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
 --
 -- РРЅРґРµРєСЃС‹ СЃРѕС…СЂР°РЅС‘РЅРЅС‹С… С‚Р°Р±Р»РёС†
 --

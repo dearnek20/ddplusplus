@@ -70,3 +70,5 @@ check_loadvars(
 );
 
 echo "Flash LoadVars contract tests passed." . PHP_EOL;
+
+require __DIR__ . '/friends_storage.php';

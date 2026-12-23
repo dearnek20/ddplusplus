@@ -4,6 +4,7 @@ header('Cache-Control: no-store, private');
 header('Pragma: no-cache');
 require_once __DIR__ . "/db_connection.php";
 require_once __DIR__ . "/loadvars_user.php";
+require_once __DIR__ . "/friends_storage.php";
 
 if (
     !isset($_GET['ticket']) ||
@@ -37,6 +38,52 @@ if (!$user) {
 // LoadVars.load() expects URL-encoded name/value pairs. Encoding each value prevents
 // characters such as &, +, and = in saved avatar/house data from corrupting later fields.
 $userData = ddpp_build_loadvars_user_data($user);
+
+// Friend lists are part of the initial account payload because the AMS
+// LoadVars API is asynchronous: caching them here lets the game server answer
+// _UFG/_UFR immediately after login. The API refreshes these caches after
+// every friendship change. Missing tables are tolerated until migration 002
+// is applied, so login keeps working during an upgrade.
+$userData['friends'] = '';
+$userData['friendrequests'] = '';
+try {
+    $friendQuery = $dbh->prepare(
+        'SELECT u.ID, u.USERNAME, f.IS_BEST
+         FROM friendships f
+         INNER JOIN users u ON u.ID = f.FRIEND_ID
+         WHERE f.USER_ID = :owner
+         ORDER BY f.IS_BEST DESC, u.USERNAME ASC'
+    );
+    $friendQuery->bindValue(':owner', (int)$user['ID'], PDO::PARAM_INT);
+    $friendQuery->execute();
+    $friendRows = array();
+    while ($row = $friendQuery->fetch(PDO::FETCH_ASSOC)) {
+        $friendRows[] = array((int)$row['ID'], $row['USERNAME'], (int)$row['IS_BEST']);
+    }
+    $userData['friends'] = ddpp_friends_encode_rows($friendRows);
+
+    $requestQuery = $dbh->prepare(
+        'SELECT u.ID, u.USERNAME
+         FROM friend_requests r
+         INNER JOIN users u ON u.ID = r.USER_ID
+         WHERE r.FRIEND_ID = :owner
+           AND NOT EXISTS (
+               SELECT 1 FROM friendships f
+               WHERE f.USER_ID = :owner2 AND f.FRIEND_ID = r.USER_ID
+           )
+         ORDER BY r.CREATED_AT ASC, u.USERNAME ASC'
+    );
+    $requestQuery->bindValue(':owner', (int)$user['ID'], PDO::PARAM_INT);
+    $requestQuery->bindValue(':owner2', (int)$user['ID'], PDO::PARAM_INT);
+    $requestQuery->execute();
+    $requestRows = array();
+    while ($row = $requestQuery->fetch(PDO::FETCH_ASSOC)) {
+        $requestRows[] = array((int)$row['ID'], $row['USERNAME']);
+    }
+    $userData['friendrequests'] = ddpp_friends_encode_rows($requestRows);
+} catch (PDOException $exception) {
+    // The account stays usable on installations that have not run 002 yet.
+}
 
 echo http_build_query($userData, '', '&');
 ?>
