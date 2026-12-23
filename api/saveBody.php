@@ -32,16 +32,16 @@ foreach ($fields as $parameter => $field) {
     }
 
     $rawValue = $_POST[$field];
-    if (preg_match('/\\A[0-9]{1,10}\\z/D', $rawValue) !== 1) {
+    if (preg_match('/\\A-?[0-9]{1,10}\\z/D', $rawValue) !== 1) {
         exit;
     }
 
     $value = (int)$rawValue;
-    if ($value > 2147483647) {
+    if ($value < -2147483648 || $value > 2147483647) {
         exit;
     }
 
-    if (in_array($field, $colorFields, true) && $value > 16777215) {
+    if (in_array($field, $colorFields, true) && ($value < 0 || $value > 16777215)) {
         exit;
     }
 
