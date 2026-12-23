@@ -78,4 +78,21 @@ check_house(
     'frame changes must be preserved alongside x/y movement'
 );
 
+check_house(
+    strpos($source, 'function houseXmlEscape(value)') !== false,
+    'house XML attributes must be escaped before they are returned to the Flash client'
+);
+check_house(
+    strpos($source, 'var furnitureXml = houseToXML(hStrToArr(client.houseStr));') !== false,
+    'saved furniture must be reconstructed from the account houseStr'
+);
+check_house(
+    strpos($source, 'homeXml.replace("</location>", furnitureXml + "</location>")') !== false,
+    'saved furniture must be included in the owner home location response'
+);
+check_house(
+    strpos($source, 'if (o.Frame != undefined) objectXml += \' Frame="\' + houseXmlEscape(o.Frame) + \'"\';') !== false,
+    'missing frame values must be omitted instead of emitting Frame="undefined"'
+);
+
 echo "House storage and server integration tests passed." . PHP_EOL;
