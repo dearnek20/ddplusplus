@@ -25,6 +25,15 @@ if (preg_match("/[^a-z,A-Z,0-9,а-я,А-Я,\\_]/u", $levelInput)) {
     exit;
 }
 
+if (
+    preg_match('/\\A[0-9]{1,2}\\z/', (string)$_POST["regmonth"]) !== 1 ||
+    preg_match('/\\A[0-9]{1,2}\\z/', (string)$_POST["regday"]) !== 1 ||
+    preg_match('/\\A[0-9]{4}\\z/', (string)$_POST["regyear"]) !== 1
+) {
+    echo $errdate;
+    exit;
+}
+
 $month = (int)$_POST["regmonth"];
 $day = (int)$_POST["regday"];
 $year = (int)$_POST["regyear"];
