@@ -1,19 +1,10 @@
 <?php
 session_start();
-require("db_connection.php"); 
+require_once __DIR__ . '/ticket.php';
+require_once __DIR__ . '/db_connection.php';
 
-function generateTicket() {
-    $length = 10;
-    $characters = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
-    $charactersLength = strlen($characters);
-    $randomString = '';
-    for ($i = 0; $i < $length; $i++) {
-        $randomString .= $characters[rand(0, $charactersLength - 1)];
-    }
-    return $randomString;
-}
 function checkRegister($username, $password, $dbh) {
-  if (preg_match("/[^a-z,A-Z,0-9,а-я,А-Я,\_]/u", $username)) { 
+  if (preg_match("/[^a-z,A-Z,0-9,а-я,А-Я,\\_]/u", $username)) {
     $error = "Ваш логин содержит недопустимые символы.";
   } else if(mb_strlen($username) < 3) {
     $error = "Короткий логин";
@@ -54,13 +45,14 @@ if(isset($_POST['username'], $_POST['password'])) {
     $query->bindParam('regdate', $date);
     $query->bindParam('bginv', $bginv);
     if(!$query->execute()) exit;
-    
+
+    session_regenerate_id(true);
     $_SESSION["ticket"] = $ticket;
     $_SESSION["roleflags"] = 2;
     $_SESSION["userId"] = (int)$dbh->lastInsertId();
     header("Location: /");
-  }
-} 
+    exit;
+}
 ?>
 <!DOCTYPE html>
 <html>
@@ -77,7 +69,7 @@ if(isset($_POST['username'], $_POST['password'])) {
             <p class="message"><?php if (isset($error)) echo $error; ?></p>
             <h1>Регистрация</h1>
             <input name="username" minlength="3" maxlength="16" placeholder="Логин" /><br/>
-            <input name="password" type="password" minlength="3" maxlength="32" placeholder="Пароль" /><br/>
+            <input name="password" type="password" minlength="6" maxlength="32" placeholder="Пароль" /><br/>
             <br/>
             <button class="meow-btn" type="submit" style="display: inline-block;" name="btnLogin">ОК</button>&nbsp;<a href="/" class="meow-btn" style="text-decoration: none; background: #ff8787; display: inline-block;">Назад</a><br/>
          </form>
