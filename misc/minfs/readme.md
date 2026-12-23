@@ -1,23 +1,36 @@
-# Минимальное флеш-хранилище DD++
+# Минимальное Flash-хранилище Шарарама
 
-Скачивает исходные ресурсы Шарарама при первом запросе и сохраняет их локально. При последующих запросах Apache отдаёт сохранённый файл напрямую.
+Скачивает файлы из актуального хранилища `shararam.ru/fs/` по первому запросу и сохраняет локальную копию.
+
+## Формат адресов
+
+Согласно описанию хранилища, старое имя вида:
+
+`81mpriopmjrf.swf?z1q3j2`
+
+в новой схеме получает каталог из первых двух символов:
+
+`z7f7003lie84r.swf` → `z7/f7003lie84r.swf`
+
+Если клиент уже передал путь с каталогом, он используется без преобразования. Старый cache-token после `?` отделяется от имени файла и передаётся upstream как query string.
 
 ## Установка
 
 1. Создайте на сайте папку `fs`.
-2. Поместите `fs.php` из этой папки в `/fs/fs.php`.
-3. Убедитесь, что PHP имеет доступ к сети через cURL или HTTPS-потоки (`allow_url_fopen`) и что веб-сервер может создавать подпапки и файлы внутри `/fs/`.
-4. Включите Apache `mod_rewrite` и разрешите `AllowOverride FileInfo` (или `AllowOverride All`).
-5. Добавьте правила в корневой `.htaccess`:
+2. Поместите этот `fs.php` в `/fs/fs.php`.
+3. Разрешите PHP создавать файлы и подпапки внутри `/fs/`.
+4. Убедитесь, что PHP имеет сетевой доступ через cURL или HTTPS-потоки (`allow_url_fopen`).
+5. Включите Apache `mod_rewrite` и разрешите `AllowOverride FileInfo` (или `AllowOverride All`).
+6. Добавьте правила в корневой `.htaccess`:
 
 ```apache
 <IfModule mod_rewrite.c>
 RewriteEngine On
 
-# Preserve the complete filename, including both parts of hash!hash.swf.
-# This also handles nested folders and direct (non-versioned) resource URLs.
+# Current Shararama resources use /fs/xy/rest-of-hash.swf.
+# Legacy flat hashes and old ?cacheToken URLs are handled by the PHP script.
 RewriteCond %{REQUEST_FILENAME} !-f
-RewriteRule ^fs/(.+\.(swf|png|jpe?g))$ /fs/fs.php?filename=$1 [NC,L]
+RewriteRule ^fs/(.+\.(swf|png|jpe?g))$ /fs/fs.php?filename=$1 [B,NC,QSA,L]
 
 RewriteRule ^async/ServerAction$ ServerAction.php [L]
 RewriteRule ^async/Ping$ ping.php [L]
@@ -25,17 +38,11 @@ RewriteRule ^logout$ logout.php [L]
 </IfModule>
 ```
 
-## Важные детали формата хранилища
-
-- Полное имя файла передаётся без удаления частей до или после `!`.
-- Поддерживается формат `firstHash!secondHash.swf`, который встречается в ссылках Шарарама.
-- Запрос пробуется на `www.smeshariki.ru/fs/`, затем на `sharaball.ru/fs/`.
-- Поддерживаются вложенные пути и расширения `.swf`, `.png`, `.jpg`, `.jpeg`.
-- Скачивание сначала идёт во временный файл; кэш заменяется только после успешного ответа HTTP 200.
+Локальные файлы имеют приоритет. Копия сохраняется только после успешного ответа HTTP 200.
 
 ## Диагностика
 
-- `400`: имя ресурса некорректно.
-- `404`: оба upstream-хранилища сообщили, что такого файла нет.
-- `502`: upstream-хранилища недоступны или вернули неожиданный статус.
-- `503`: на сервере нет ни cURL, ни включённого `allow_url_fopen`, либо нет доступа на запись.
+- `400`: некорректное имя файла или запрещённый путь.
+- `404`: файл не найден в хранилище.
+- `502`: источник вернул ошибку или не ответил.
+- `503`: нет cURL/HTTPS-потоков или нет прав на запись.
