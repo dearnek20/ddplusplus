@@ -36,3 +36,6 @@ jobs:
 
       - name: Test Flash LoadVars contract
         run: php tests/flash_loadvars_contract.php
+
+      - name: Test house storage and AMS integration
+        run: php tests/house_storage.php
