@@ -79,29 +79,56 @@ function proxyfs_remote_url($base, $filename)
 
 function proxyfs_stream_remote($url, $filename)
 {
-    if (!function_exists('curl_init')) {
+    $status = 0;
+    $content = false;
+
+    if (function_exists('curl_init')) {
+        $curl = curl_init($url);
+        curl_setopt_array($curl, array(
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_FOLLOWLOCATION => true,
+            CURLOPT_MAXREDIRS => 4,
+            CURLOPT_CONNECTTIMEOUT => 10,
+            CURLOPT_TIMEOUT => 60,
+            CURLOPT_FAILONERROR => false,
+            CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
+            CURLOPT_REDIR_PROTOCOLS => CURLPROTO_HTTPS,
+            CURLOPT_USERAGENT => 'DDPlusPlus-ProxyFS/1.0',
+            CURLOPT_SSL_VERIFYPEER => true,
+            CURLOPT_SSL_VERIFYHOST => 2
+        ));
+
+        $content = curl_exec($curl);
+        $status = (int)curl_getinfo($curl, CURLINFO_HTTP_CODE);
+        curl_close($curl);
+    } elseif (filter_var(ini_get('allow_url_fopen'), FILTER_VALIDATE_BOOLEAN)) {
+        $context = stream_context_create(array(
+            'http' => array(
+                'method' => 'GET',
+                'timeout' => 60,
+                'follow_location' => 1,
+                'max_redirects' => 4,
+                'ignore_errors' => true,
+                'user_agent' => 'DDPlusPlus-ProxyFS/1.0'
+            ),
+            'ssl' => array(
+                'verify_peer' => true,
+                'verify_peer_name' => true
+            )
+        ));
+
+        $content = @file_get_contents($url, false, $context);
+        if (isset($http_response_header) && is_array($http_response_header)) {
+            foreach ($http_response_header as $responseHeader) {
+                if (preg_match('/^HTTP\\/\\S+\\s+(\\d{3})/', $responseHeader, $matches)) {
+                    $status = (int)$matches[1];
+                }
+            }
+        }
+    } else {
         http_response_code(503);
         exit;
     }
-
-    $curl = curl_init($url);
-    curl_setopt_array($curl, array(
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_FOLLOWLOCATION => true,
-        CURLOPT_MAXREDIRS => 4,
-        CURLOPT_CONNECTTIMEOUT => 10,
-        CURLOPT_TIMEOUT => 60,
-        CURLOPT_FAILONERROR => false,
-        CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
-        CURLOPT_REDIR_PROTOCOLS => CURLPROTO_HTTPS,
-        CURLOPT_USERAGENT => 'DDPlusPlus-ProxyFS/1.0',
-        CURLOPT_SSL_VERIFYPEER => true,
-        CURLOPT_SSL_VERIFYHOST => 2
-    ));
-
-    $content = curl_exec($curl);
-    $status = (int)curl_getinfo($curl, CURLINFO_HTTP_CODE);
-    curl_close($curl);
 
     if ($content === false || $status !== 200) {
         http_response_code($status === 404 ? 404 : 502);
