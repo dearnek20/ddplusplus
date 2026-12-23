@@ -1,37 +1,41 @@
 # Проксирующее флеш-хранилище DD++
 
-Сначала ищет файл в локальной папке `/fs/`. Если его нет, загружает актуальную версию ресурса с `https://www.smeshariki.ru/fs/` и передаёт её клиенту, не сохраняя копию.
+Ищет ресурс в локальной папке `/fs/`. Если файла нет, запрашивает его у upstream-хранилищ Шарарама и сразу передаёт ответ клиенту без локального кэширования.
 
 ## Установка
 
 1. Создайте на сайте папку `fs`.
-2. Поместите `fs.php` в папку `/fs/`.
-3. Убедитесь, что включён cURL или PHP-настройка `allow_url_fopen`.
-4. Убедитесь, что в Apache включён `mod_rewrite`, а для сайта разрешён `AllowOverride FileInfo` (или `AllowOverride All`). В XAMPP проверьте, что строка загрузки `rewrite_module` в `httpd.conf` не закомментирована.
-5. Добавьте правила из блока ниже в корневой `.htaccess`.
+2. Поместите `fs.php` из этой папки в `/fs/fs.php`.
+3. Убедитесь, что PHP имеет доступ к сети через cURL или HTTPS-потоки (`allow_url_fopen`).
+4. Включите Apache `mod_rewrite` и разрешите `AllowOverride FileInfo` (или `AllowOverride All`).
+5. Добавьте правила в корневой `.htaccess`:
 
 ```apache
 <IfModule mod_rewrite.c>
 RewriteEngine On
 
-# Preserve locally uploaded files. Only proxy resources that are not on disk.
+# Preserve the complete filename, including both parts of hash!hash.swf.
+# This also handles nested folders and direct (non-versioned) resource URLs.
 RewriteCond %{REQUEST_FILENAME} !-f
-RewriteRule ^fs/(.+)![^/]*\.swf$ /fs/fs.php?filename=$1.swf [B,NC,L]
-
-RewriteCond %{REQUEST_FILENAME} !-f
-RewriteRule ^fs/(.+)![^/]*\.(png|jpe?g)$ /fs/fs.php?filename=$1.$2 [B,NC,L]
-
-# Also support direct resource URLs without a version/hash suffix.
-RewriteCond %{REQUEST_FILENAME} !-f
-RewriteRule ^fs/(.+\.(swf|png|jpe?g))$ /fs/fs.php?filename=$1 [B,NC,L]
+RewriteRule ^fs/(.+\.(swf|png|jpe?g))$ /fs/fs.php?filename=$1 [NC,L]
 
 RewriteRule ^async/ServerAction$ ServerAction.php [L]
 RewriteRule ^async/Ping$ ping.php [L]
 RewriteRule ^logout$ logout.php [L]
-
 </IfModule>
 ```
 
-Поддерживаются `.swf`, `.png`, `.jpg` и `.jpeg`, включая вложенные каталоги. Локальные файлы имеют приоритет и позволяют использовать собственные ресурсы. Не ставьте minfs и proxyfs одновременно в одну и ту же папку `/fs/`.
+## Важные детали формата хранилища
 
-Сетевые запросы выполняются через cURL, а при его отсутствии — через HTTPS-потоки PHP. Код 404 означает, что ресурс не найден на удалённом сервере.
+- Полное имя файла передаётся целиком, включая разделитель `!` и обе части hash.
+- Поддерживается формат `firstHash!secondHash.swf`, а также обычные имена ресурсов.
+- Запрос пробуется на `www.smeshariki.ru/fs/`, затем на `sharaball.ru/fs/`.
+- Поддерживаются вложенные пути и расширения `.swf`, `.png`, `.jpg`, `.jpeg`.
+- Локальные файлы по-прежнему имеют приоритет над удалённым хранилищем.
+
+## Диагностика
+
+- `400`: имя ресурса некорректно.
+- `404`: оба upstream-хранилища сообщили, что такого файла нет.
+- `502`: upstream-хранилища недоступны или вернули неожиданный статус.
+- `503`: на сервере нет ни cURL, ни включённого `allow_url_fopen`.
