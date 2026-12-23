@@ -24,3 +24,6 @@ jobs:
 
       - name: Test password hash compatibility
         run: php tests/password_compatibility.php
+
+      - name: Test public URL validation
+        run: php tests/public_url.php
