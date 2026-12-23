@@ -106,6 +106,55 @@ function ddpp_resolve_public_base_url($configuredUrl, $requestHost, $isHttps)
     return ($isHttps ? 'https://' : 'http://') . $authority . '/';
 }
 
+function ddpp_normalize_rtmp_host($host)
+{
+    if (!is_string($host) || $host === '' || preg_match('/[\x00-\x20\/\\\\?#@]/', $host)) {
+        return null;
+    }
+
+    $host = trim($host);
+    if ($host === '') {
+        return null;
+    }
+
+    if ($host[0] === '[' && substr($host, -1) === ']') {
+        $host = substr($host, 1, -1);
+    }
+
+    if (filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6)) {
+        return '[' . $host . ']';
+    }
+
+    if (!ddpp_is_valid_public_host($host)) {
+        return null;
+    }
+
+    return strtolower($host);
+}
+
+/**
+ * Prefer an explicit RTMP host when Adobe Media Server is on another host.
+ * Otherwise derive it from the same trusted public origin used by game.php.
+ */
+function ddpp_resolve_rtmp_host($configuredRtmpHost, $configuredPublicUrl, $requestHost, $isHttps)
+{
+    if ($configuredRtmpHost !== null && trim((string)$configuredRtmpHost) !== '') {
+        return ddpp_normalize_rtmp_host(trim((string)$configuredRtmpHost));
+    }
+
+    $publicUrl = ddpp_resolve_public_base_url(
+        $configuredPublicUrl,
+        $requestHost,
+        $isHttps
+    );
+    if ($publicUrl === null) {
+        return null;
+    }
+
+    $host = parse_url($publicUrl, PHP_URL_HOST);
+    return ddpp_normalize_rtmp_host($host);
+}
+
 function ddpp_get_public_base_url()
 {
     $configuredUrl = getenv('DDPP_PUBLIC_URL');
@@ -119,4 +168,29 @@ function ddpp_get_public_base_url()
     $isHttps = isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== '' && $_SERVER['HTTPS'] !== 'off';
 
     return ddpp_resolve_public_base_url($configuredUrl, $requestHost, $isHttps);
+}
+
+function ddpp_get_rtmp_host()
+{
+    $configuredRtmpHost = getenv('DDPP_RTMP_HOST');
+    if ($configuredRtmpHost === false || $configuredRtmpHost === '') {
+        $configuredRtmpHost = null;
+    }
+
+    $configuredUrl = getenv('DDPP_PUBLIC_URL');
+    if ($configuredUrl === false || $configuredUrl === '') {
+        $configuredUrl = null;
+    }
+
+    $requestHost = isset($_SERVER['HTTP_HOST']) && is_string($_SERVER['HTTP_HOST'])
+        ? $_SERVER['HTTP_HOST']
+        : '';
+    $isHttps = isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== '' && $_SERVER['HTTPS'] !== 'off';
+
+    return ddpp_resolve_rtmp_host(
+        $configuredRtmpHost,
+        $configuredUrl,
+        $requestHost,
+        $isHttps
+    );
 }
