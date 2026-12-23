@@ -30,3 +30,6 @@ jobs:
 
       - name: Test CSRF token validation
         run: php tests/csrf_protection.php
+
+      - name: Test ServerAction RTMP host
+        run: php tests/server_action_host.php
