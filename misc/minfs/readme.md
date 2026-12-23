@@ -1,20 +1,37 @@
-# Минимальное флеш-хранилище by Daisy and Jjck
+# Минимальное флеш-хранилище DD++
 
-Минимальное флеш-хранилище позволит скачивать .swf файлы напрямую с серверов SharaBall по необходимости, экономив место и трафик
+Скачивает ресурсы из `https://www.smeshariki.ru/fs/` по первому запросу и сохраняет их локально. Последующие запросы отдаются с диска.
 
-# Установка
-1. Переместите файл `fs.php` в директорию `/fs/` на вашем сайте
-2. Замените всё содержимое файла `.htaccess` в корневой директории на это
-```
+## Установка
+
+1. Создайте на сайте папку `fs`.
+2. Поместите `fs.php` в папку `/fs/`.
+3. Убедитесь, что PHP расширение cURL включено, а веб-серверу разрешена запись в `/fs/` и создаваемые внутри неё подпапки.
+4. Добавьте правила из блока ниже в корневой `.htaccess`.
+
+```apache
 <IfModule mod_rewrite.c>
 RewriteEngine On
-RewriteRule ^fs/(.*)!(.*).swf$ /fs/fs.php?filename=$1.swf
-RewriteRule ^fs/(.*)!(.*).png$ /fs/fs.php?filename=$1.png
-RewriteRule ^fs/(.*)!.swf$ /fs/fs.php?filename=$1.swf
-RewriteRule ^async/ServerAction ServerAction.php
-RewriteRule ^async/Ping ping.php
-RewriteRule ^logout logout.php
+
+# Preserve locally uploaded files. Only proxy resources that are not on disk.
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteRule ^fs/(.+)![^/]*\.swf$ /fs/fs.php?filename=$1.swf [B,NC,L]
+
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteRule ^fs/(.+)![^/]*\.(png|jpe?g)$ /fs/fs.php?filename=$1.$2 [B,NC,L]
+
+# Also support direct resource URLs without a version/hash suffix.
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteRule ^fs/(.+\.(swf|png|jpe?g))$ /fs/fs.php?filename=$1 [B,NC,L]
+
+RewriteRule ^async/ServerAction$ ServerAction.php [L]
+RewriteRule ^async/Ping$ ping.php [L]
+RewriteRule ^logout$ logout.php [L]
+
 Options -Indexes
 </IfModule>
 ```
-* Не забудьте [включить модуль cURL в PHP](https://stackoverflow.com/questions/1347146/howto-enable-curl-in-php-xampp)
+
+Поддерживаются `.swf`, `.png`, `.jpg` и `.jpeg`, включая вложенные каталоги. Локальные файлы имеют приоритет. Не ставьте minfs и proxyfs одновременно в одну и ту же папку `/fs/`.
+
+Если PHP возвращает 503, проверьте расширение cURL и права записи. Код 404 означает, что ресурс не найден на удалённом сервере.
