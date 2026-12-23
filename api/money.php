@@ -1,22 +1,34 @@
 <?php
-require_once("db_connection.php");
+require_once __DIR__ . "/db_connection.php";
 
-if (!isset($_POST["ticket"], $_POST["priceRu"], $_POST["priceSm"])) {
+if (
+    !isset($_POST["ticket"], $_POST["priceRu"], $_POST["priceSm"]) ||
+    !is_string($_POST["ticket"]) ||
+    !is_string($_POST["priceRu"]) ||
+    !is_string($_POST["priceSm"])
+) {
     exit;
 }
 
-$ticket = (string)$_POST["ticket"];
-$priceRuRaw = (string)$_POST["priceRu"];
-$priceSmRaw = (string)$_POST["priceSm"];
+$ticket = trim($_POST["ticket"]);
+$priceRuRaw = $_POST["priceRu"];
+$priceSmRaw = $_POST["priceSm"];
 
-if ($ticket === '' ||
-    preg_match('/^[0-9]+$/D', $priceRuRaw) !== 1 ||
-    preg_match('/^[0-9]+$/D', $priceSmRaw) !== 1) {
+if (
+    $ticket === '' ||
+    strlen($ticket) > 255 ||
+    preg_match('/\\A[0-9]{1,10}\\z/D', $priceRuRaw) !== 1 ||
+    preg_match('/\\A[0-9]{1,10}\\z/D', $priceSmRaw) !== 1
+) {
     exit;
 }
 
 $priceRu = (int)$priceRuRaw;
 $priceSm = (int)$priceSmRaw;
+
+if ($priceRu > 2147483647 || $priceSm > 2147483647) {
+    exit;
+}
 
 // Debit only when both balances can cover the purchase. The WHERE clause makes
 // this check atomic, so concurrent requests cannot overdraw the account.

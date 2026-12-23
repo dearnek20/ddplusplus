@@ -1,21 +1,15 @@
 <?php
 session_start();
-if (!isset($_SESSION["userId"]) || (int)$_SESSION["userId"] <= 0) {
-    header("Location: /");
-    exit;
-}
-
 require_once __DIR__ . "/db_connection.php";
+require_once __DIR__ . "/session_user.php";
+require_once __DIR__ . "/csrf.php";
 
-$query = $dbh->prepare("SELECT ID, LEVEL, REGDATE FROM users WHERE ID = :id LIMIT 1");
-$query->bindValue(':id', (int)$_SESSION['userId'], PDO::PARAM_INT);
-$query->execute();
-$fetched = $query->fetch(PDO::FETCH_ASSOC);
-
+$fetched = ddpp_get_session_user($dbh);
 if (!$fetched) {
-    http_response_code(404);
+    header("Location: /", true, 303);
     exit;
 }
+$csrfToken = ddpp_csrf_token();
 
 $level = htmlspecialchars((string)$fetched['LEVEL'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 $dateParts = explode("-", explode("T", (string)$fetched['REGDATE'], 2)[0]);
@@ -44,11 +38,12 @@ if (count($dateParts) === 3 && checkdate((int)$dateParts[1], (int)$dateParts[2],
     <h1>Кабинет</h1>
     <div class="message"></div>
     <form>
+        <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrfToken, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>" />
         <p>Уровень: <input name="level" minlength="1" maxlength="5" value="<?php echo $level; ?>" /></p>
         <p>Дата регистрации: <input name="regday" required maxlength="2" value="<?php echo $regday; ?>" />.<input name="regmonth" required maxlength="2" value="<?php echo $regmonth; ?>" />.<input name="regyear" required minlength="4" maxlength="4" value="<?php echo $regyear; ?>" /></p>
         <button type="submit">Отправить</button>
     </form>
-    <script src="https://code.jquery.com/jquery-3.3.1.min.js" integrity="sha256-FgpCb/KJQlLNfOu91ta32o/NMZxltwRo8QtmkMRdAu8=" crossorigin="anonymous"></script>
+    <script src="https://code.jquery.com/jquery-3.3.1.min.js" integrity="sha256-FgpCb/KJLNfOu91ta32o/NZxltwRo8QtmkMRdAu8=" crossorigin="anonymous"></script>
     <script src="/cabinet.js"></script>
 </body>
 

@@ -58,10 +58,13 @@ CREATE TABLE `users` (
 --
 -- РРЅРґРµРєСЃС‹ С‚Р°Р±Р»РёС†С‹ `USERS`
 --
+-- USERNAME is limited to 16 characters by register.php. A 16-character
+-- prefix unique index enforces the full application-level username.
 ALTER TABLE `users`
   ADD PRIMARY KEY (`ID`),
   ADD UNIQUE KEY `ID` (`ID`),
-  ADD KEY `ID_2` (`ID`);
+  ADD KEY `ID_2` (`ID`),
+  ADD UNIQUE KEY `uq_users_username` (`USERNAME`(16));
 
 --
 -- AUTO_INCREMENT РґР»СЏ СЃРѕС…СЂР°РЅС‘РЅРЅС‹С… С‚Р°Р±Р»РёС†

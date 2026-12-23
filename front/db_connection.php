@@ -7,7 +7,12 @@ $dbname = 'daisy'; // Название базы данных
 
 try
 {
-    $dbh = new PDO("mysql:host=$host;dbname=$dbname;charset=UTF8", $user, $password);
+    // dump.sql creates the tables with utf8mb4 columns and collation.
+    $dbh = new PDO(
+        "mysql:host=$host;dbname=$dbname;charset=utf8mb4",
+        $user,
+        $password
+    );
     $dbh->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 }
 catch(PDOException $e)

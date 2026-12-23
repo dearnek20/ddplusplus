@@ -1,22 +1,23 @@
 <?php
 session_start();
 
-if (!isset($_SESSION['userId'], $_SESSION['ticket']) || $_SESSION['ticket'] === '') {
+if (!isset($_SESSION['userId'], $_SESSION['ticket']) || !is_string($_SESSION['ticket']) || $_SESSION['ticket'] === '') {
     http_response_code(401);
     exit;
 }
 
-$userId = (int)$_SESSION['userId'];
-$ticket = (string)$_SESSION['ticket'];
+$userId = filter_var($_SESSION['userId'], FILTER_VALIDATE_INT);
+$ticket = $_SESSION['ticket'];
 session_write_close();
 
-if ($userId <= 0) {
+if ($userId === false || $userId <= 0 || strlen($ticket) > 255) {
     http_response_code(401);
     exit;
 }
 
 require_once __DIR__ . '/db_connection.php';
 require_once __DIR__ . '/ServerActionGenerator.php';
+require_once __DIR__ . '/site_url.php';
 
 $query = $dbh->prepare(
     'SELECT ID, USERNAME, ROLEFLAGS, ISBANNED
@@ -38,10 +39,11 @@ if (!$user) {
     exit;
 }
 
-$remoteAddress = isset($_SERVER['REMOTE_ADDR']) ? $_SERVER['REMOTE_ADDR'] : '';
-$serverAddress = isset($_SERVER['SERVER_ADDR']) ? $_SERVER['SERVER_ADDR'] : '127.0.0.1';
-$domain = in_array($remoteAddress, array('127.0.0.1', '::1'), true)
-    ? 'localhost'
-    : $serverAddress;
+$rtmpHost = ddpp_get_rtmp_host();
+if ($rtmpHost === null) {
+    http_response_code(500);
+    echo 'RTMP host is not configured. Set DDPP_PUBLIC_URL or DDPP_RTMP_HOST.';
+    exit;
+}
 
-echo ServerActionGenerator::generate($user, $ticket, $domain);
+echo ServerActionGenerator::generate($user, $ticket, $rtmpHost);

@@ -1,0 +1,41 @@
+name: PHP checks
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  php:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+
+      - name: Lint PHP files
+        run: |
+          find . -type f -name '*.php' -not -path './vendor/*' -print0 |
+            xargs -0 -n1 php -l
+
+      - name: Test password hash compatibility
+        run: php tests/password_compatibility.php
+
+      - name: Test public URL validation
+        run: php tests/public_url.php
+
+      - name: Test CSRF token validation
+        run: php tests/csrf_protection.php
+
+      - name: Test ServerAction RTMP host
+        run: php tests/server_action_host.php
+
+      - name: Test Flash LoadVars contract
+        run: php tests/flash_loadvars_contract.php
+
+      - name: Test house storage and AMS integration
+        run: php tests/house_storage.php
