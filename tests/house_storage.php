@@ -79,6 +79,10 @@ check_house(
 );
 
 check_house(
+    strpos($source, 'function getOwnHomeXml()') !== false,
+    'a single home XML builder must be shared by both location lookups'
+);
+check_house(
     strpos($source, 'function houseXmlEscape(value)') !== false,
     'house XML attributes must be escaped before they are returned to the Flash client'
 );
@@ -89,6 +93,19 @@ check_house(
 check_house(
     strpos($source, 'homeXml.replace("</location>", furnitureXml + "</location>")') !== false,
     'saved furniture must be included in the owner home location response'
+);
+check_house(
+    strpos($source, 'OwnerName="zer0"') !== false &&
+    strpos($source, 'houseXmlEscape(ownerName)') !== false,
+    'the fixed template owner name must be replaced with the real account name'
+);
+check_house(
+    strpos($source, 'if (i == "-1") return getOwnHomeXml();') !== false,
+    'the _LGI location-info lookup must also resolve the owner-specific house'
+);
+check_house(
+    strpos($source, 'if (arguments[1] == -1) return getOwnHomeXml();') !== false,
+    'the _LG home lookup must use the same owner-specific house response'
 );
 check_house(
     strpos($source, 'if (o.Frame != undefined) objectXml += \' Frame="\' + houseXmlEscape(o.Frame) + \'"\';') !== false,
