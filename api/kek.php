@@ -1,5 +1,7 @@
 <?php
 header('Content-Type: text/plain; charset=utf-8');
+header('Cache-Control: no-store, private');
+header('Pragma: no-cache');
 require_once __DIR__ . "/db_connection.php";
 
 if (
