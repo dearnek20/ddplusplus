@@ -19,9 +19,9 @@ if (isset($_POST["username"], $_POST["password"])) {
     if (password_verify(md5($_POST["password"]), $fetched["PASSWORD"])) {
       $token = generateTicket();
 
-      $updTik = $dbh->prepare("UPDATE users SET TICKET = :token WHERE USERNAME = :uname;");
-      $updTik->bindParam('token', $token);
-      $updTik->bindParam('uname', $_POST["username"]);
+      $updTik = $dbh->prepare("UPDATE users SET TICKET = :token WHERE ID = :id");
+      $updTik->bindValue(':token', $token, PDO::PARAM_STR);
+      $updTik->bindValue(':id', (int)$fetched["ID"], PDO::PARAM_INT);
       $updTik->execute();
 
       session_regenerate_id(true);
