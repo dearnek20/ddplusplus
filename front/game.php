@@ -1,11 +1,18 @@
 <?php
 session_start();
-if (!isset($_SESSION["userId"])) {
-    header("Location: /");
+require_once __DIR__ . '/db_connection.php';
+require_once __DIR__ . '/session_user.php';
+
+if (!ddpp_get_session_user($dbh)) {
+    header("Location: /logout.php", true, 303);
     exit;
 }
 
-$domain = (stripos($_SERVER['SERVER_PROTOCOL'], 'https') === 0 ? 'https://' : 'http://') . $_SERVER['HTTP_HOST'] . '/';
+$protocol = isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off'
+    ? 'https://'
+    : 'http://';
+$host = isset($_SERVER['HTTP_HOST']) ? $_SERVER['HTTP_HOST'] : '';
+$domain = $protocol . $host . '/';
 $flashVars = "game_server=" . $domain . "&url_path_server=" . $domain . "&portal_url=" . $domain . "&manual_server_selection=&start_step=0&useHashInName=";
 ?>
 <!DOCTYPE html>
