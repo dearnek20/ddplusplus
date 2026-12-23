@@ -1,11 +1,12 @@
 -- DD++ existing-database migration
 --
--- Before running this migration, check whether duplicate usernames already
--- exist. Resolve any returned rows manually before creating the unique index.
+-- Before running this migration, check whether two usernames share the same
+-- first 16 characters. Resolve any returned rows manually before creating
+-- the unique index.
 --
--- SELECT USERNAME, COUNT(*) AS duplicate_count
+-- SELECT LEFT(USERNAME, 16) AS username_key, COUNT(*) AS duplicate_count
 -- FROM users
--- GROUP BY USERNAME
+-- GROUP BY LEFT(USERNAME, 16)
 -- HAVING COUNT(*) > 1;
 --
 -- Registration limits USERNAME to 16 characters. The prefix index therefore
