@@ -1,5 +1,19 @@
 <?php
 session_start();
+require_once __DIR__ . '/csrf.php';
+
+$submittedCsrfToken = isset($_POST['csrf_token']) && is_string($_POST['csrf_token'])
+    ? $_POST['csrf_token']
+    : null;
+if (
+    !isset($_SERVER['REQUEST_METHOD']) ||
+    $_SERVER['REQUEST_METHOD'] !== 'POST' ||
+    !ddpp_validate_csrf_token($submittedCsrfToken)
+) {
+    http_response_code(405);
+    header('Allow: POST');
+    exit;
+}
 
 $userId = isset($_SESSION['userId']) ? (int)$_SESSION['userId'] : 0;
 $ticket = isset($_SESSION['ticket']) && is_string($_SESSION['ticket'])
