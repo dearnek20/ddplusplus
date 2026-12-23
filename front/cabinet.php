@@ -1,19 +1,11 @@
 <?php
 session_start();
-if (!isset($_SESSION["userId"]) || (int)$_SESSION["userId"] <= 0) {
-    header("Location: /");
-    exit;
-}
-
 require_once __DIR__ . "/db_connection.php";
+require_once __DIR__ . "/session_user.php";
 
-$query = $dbh->prepare("SELECT ID, LEVEL, REGDATE FROM users WHERE ID = :id LIMIT 1");
-$query->bindValue(':id', (int)$_SESSION['userId'], PDO::PARAM_INT);
-$query->execute();
-$fetched = $query->fetch(PDO::FETCH_ASSOC);
-
+$fetched = ddpp_get_session_user($dbh);
 if (!$fetched) {
-    http_response_code(404);
+    header("Location: /logout.php", true, 303);
     exit;
 }
 
