@@ -26,7 +26,7 @@ $flashVars = "game_server=" . $domain . "&url_path_server=" . $domain . "&portal
     </div>
     <p><a href="/cabinet.php">Кабинет</a></p>
     <p><a href="/logout.php">Выйти</a></p>
-    <script src="https://code.jquery.com/jquery-3.3.1.min.js" integrity="sha256-FgpCbKJ3MZNnJazA7g7M0Q4Ippq97zB27m4+3fGwl5I=" crossorigin="anonymous"></script>
+    <script src="https://code.jquery.com/jquery-3.3.1.min.js" integrity="sha256-FgpCb/KJQlLNfOu91ta32o/NMZxltwRo8QtmkMRdAu8=" crossorigin="anonymous"></script>
     <script type="text/javascript">
         function resize_embed() {
             $("#base").height(($(window).height() / $(window).width()) * $("#base").width());
