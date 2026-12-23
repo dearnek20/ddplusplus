@@ -21,10 +21,11 @@ require_once __DIR__ . '/ServerActionGenerator.php';
 $query = $dbh->prepare(
     'SELECT ID, USERNAME, ROLEFLAGS, ISBANNED
      FROM users
-     WHERE ID = :id
+     WHERE ID = :id AND TICKET = :ticket
      LIMIT 1'
 );
 $query->bindValue(':id', $userId, PDO::PARAM_INT);
+$query->bindValue(':ticket', $ticket, PDO::PARAM_STR);
 $query->execute();
 $user = $query->fetch(PDO::FETCH_ASSOC);
 
@@ -32,7 +33,8 @@ header('Content-Type: application/xml; charset=utf-8');
 header('Cache-Control: no-store, private');
 
 if (!$user) {
-    http_response_code(404);
+    // The account may have been deleted or its login ticket rotated elsewhere.
+    http_response_code(401);
     exit;
 }
 
