@@ -1,5 +1,5 @@
 <?php
-require_once __DIR__ . '/../front/loadvars_user.php';
+require_once __DIR__ . '/../api/loadvars_user.php';
 
 function check_loadvars($condition, $message)
 {
