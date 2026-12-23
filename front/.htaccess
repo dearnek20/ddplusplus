@@ -1,10 +1,12 @@
 <IfModule mod_rewrite.c>
 RewriteEngine On
-RewriteRule ^fs/(.*)!(.*).swf$ /fs/$1.swf
-RewriteRule ^fs/(.*)!(.*).png$ /fs/$1.png
-RewriteRule ^fs/(.*)!.swf$ /fs/$1.swf
-RewriteRule ^async/ServerAction ServerAction.php
-RewriteRule ^async/Ping ping.php
-RewriteRule ^logout logout.php
-Options -Indexes
+
+# Current Shararama resources use /fs/xy/rest-of-hash.swf.
+# Legacy flat hashes and old ?cacheToken URLs are handled by fs.php.
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteRule ^fs/(.+\.(swf|png|jpe?g))$ /fs/fs.php?filename=$1 [B,NC,QSA,L]
+
+RewriteRule ^async/ServerAction$ ServerAction.php [L]
+RewriteRule ^async/Ping$ ping.php [L]
+RewriteRule ^logout$ logout.php [L]
 </IfModule>
