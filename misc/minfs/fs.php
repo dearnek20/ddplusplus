@@ -1,13 +1,13 @@
 <?php
 /*
- * Минимальное ресурсное хранилище Шарарама для DD++.
- * Скачивает файл по полному имени, включая обе части hash!hash.swf,
- * и сохраняет локальную копию для последующих запросов.
+ * Минимальное Flash-хранилище Шарарама для DD++.
+ * Старые плоские имена преобразуются в актуальную схему:
+ * ab123456789.swf -> ab/123456789.swf
  */
 
 $upstreamBases = array(
-    'https://www.smeshariki.ru/fs/',
-    'https://sharaball.ru/fs/'
+    'https://shararam.ru/fs/',
+    'http://shararam.ru/fs/'
 );
 
 function minfs_valid_name($filename)
@@ -16,13 +16,7 @@ function minfs_valid_name($filename)
         return false;
     }
 
-    if (!preg_match('//u', $filename)) {
-        return false;
-    }
-
-    // '!' is significant in Shararama storage names: firstHash!secondHash.swf.
-    // Slashes are allowed only as ordinary nested path separators.
-    if (!preg_match('~\A[\p{L}\p{N}_().!-]+(?:/[\p{L}\p{N}_().!-]+)*\z~uD', $filename)) {
+    if (!preg_match('~\A[A-Za-z0-9_.\-/]+\z~D', $filename)) {
         return false;
     }
 
@@ -34,6 +28,43 @@ function minfs_valid_name($filename)
 
     $extension = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
     return in_array($extension, array('swf', 'png', 'jpg', 'jpeg'), true);
+}
+
+/**
+ * New storage layout introduced in late 2025:
+ * move the first two characters of a flat hashed filename into a directory.
+ * Already partitioned paths are left untouched.
+ */
+function minfs_upstream_paths($filename)
+{
+    if (strpos($filename, '/') !== false) {
+        return array($filename);
+    }
+
+    $stem = pathinfo($filename, PATHINFO_FILENAME);
+    if (strlen($stem) < 3 || !preg_match('/\A[A-Za-z0-9]+\z/D', $stem)) {
+        return array($filename);
+    }
+
+    $partitioned = substr($filename, 0, 2) . '/' . substr($filename, 2);
+    return array($partitioned, $filename);
+}
+
+/**
+ * Older URLs append a short cache/version token after '?'.
+ * It is not part of the filename, but forwarding this safe token preserves
+ * compatibility with the older storage links.
+ */
+function minfs_legacy_query_suffix()
+{
+    foreach ($_GET as $key => $value) {
+        if ($key !== 'filename' && $value === '' &&
+            preg_match('/\A[A-Za-z0-9]{4,16}\z/D', (string)$key)) {
+            return '?' . rawurlencode((string)$key);
+        }
+    }
+
+    return '';
 }
 
 function minfs_content_type($filename)
@@ -74,21 +105,15 @@ function minfs_send_file($path, $filename)
     exit;
 }
 
-function minfs_remote_url($base, $filename)
+function minfs_remote_url($base, $filename, $querySuffix)
 {
     $segments = explode('/', $filename);
-    $encoded = array();
-
-    foreach ($segments as $segment) {
-        // Keep the storage delimiter literal; some origin routes distinguish %21.
-        $encoded[] = str_replace('%21', '!', rawurlencode($segment));
-    }
-
-    return rtrim($base, '/') . '/' . implode('/', $encoded);
+    $encoded = array_map('rawurlencode', $segments);
+    return rtrim($base, '/') . '/' . implode('/', $encoded) . $querySuffix;
 }
 
 /**
- * Fetch a URL into an already-open file handle.
+ * Fetch a URL into an open file handle.
  * Returns [HTTP status, transport available].
  */
 function minfs_fetch_to_handle($url, $output)
@@ -102,8 +127,8 @@ function minfs_fetch_to_handle($url, $output)
             CURLOPT_CONNECTTIMEOUT => 10,
             CURLOPT_TIMEOUT => 60,
             CURLOPT_FAILONERROR => false,
-            CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
-            CURLOPT_REDIR_PROTOCOLS => CURLPROTO_HTTPS,
+            CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
+            CURLOPT_REDIR_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
             CURLOPT_USERAGENT => 'DDPlusPlus-MinFS/1.0',
             CURLOPT_SSL_VERIFYPEER => true,
             CURLOPT_SSL_VERIFYHOST => 2
@@ -160,7 +185,7 @@ function minfs_fetch_to_handle($url, $output)
     return array(503, false);
 }
 
-function minfs_download($filename, $target, $upstreamBases)
+function minfs_download($filename, $target, $upstreamBases, $querySuffix)
 {
     $directory = dirname($target);
     if (!is_dir($directory) && !@mkdir($directory, 0755, true) && !is_dir($directory)) {
@@ -184,25 +209,28 @@ function minfs_download($filename, $target, $upstreamBases)
     $lastStatus = 0;
     $transportAvailable = true;
     $downloaded = false;
+    $paths = minfs_upstream_paths($filename);
 
     foreach ($upstreamBases as $base) {
-        ftruncate($output, 0);
-        rewind($output);
+        foreach ($paths as $upstreamPath) {
+            ftruncate($output, 0);
+            rewind($output);
 
-        list($status, $available) = minfs_fetch_to_handle(
-            minfs_remote_url($base, $filename),
-            $output
-        );
+            list($status, $available) = minfs_fetch_to_handle(
+                minfs_remote_url($base, $upstreamPath, $querySuffix),
+                $output
+            );
 
-        $lastStatus = $status;
-        $transportAvailable = $transportAvailable && $available;
+            $lastStatus = $status;
+            $transportAvailable = $transportAvailable && $available;
 
-        clearstatcache(true, $temporaryPath);
-        $size = filesize($temporaryPath);
+            clearstatcache(true, $temporaryPath);
+            $size = filesize($temporaryPath);
 
-        if ($status === 200 && $size !== false && $size > 0) {
-            $downloaded = true;
-            break;
+            if ($status === 200 && $size !== false && $size > 0) {
+                $downloaded = true;
+                break 2;
+            }
         }
     }
 
@@ -246,5 +274,6 @@ if (is_file($localPath)) {
     minfs_send_file($localPath, $filename);
 }
 
-minfs_download($filename, $localPath, $upstreamBases);
+$querySuffix = minfs_legacy_query_suffix();
+minfs_download($filename, $localPath, $upstreamBases, $querySuffix);
 minfs_send_file($localPath, $filename);
