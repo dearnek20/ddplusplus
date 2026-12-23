@@ -2,17 +2,19 @@
 session_start();
 require_once __DIR__ . '/db_connection.php';
 require_once __DIR__ . '/session_user.php';
+require_once __DIR__ . '/site_url.php';
 
 if (!ddpp_get_session_user($dbh)) {
     header("Location: /logout.php", true, 303);
     exit;
 }
 
-$protocol = isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off'
-    ? 'https://'
-    : 'http://';
-$host = isset($_SERVER['HTTP_HOST']) ? $_SERVER['HTTP_HOST'] : '';
-$domain = $protocol . $host . '/';
+$domain = ddpp_get_public_base_url();
+if ($domain === null) {
+    http_response_code(500);
+    echo 'Server public URL is not configured. Set DDPP_PUBLIC_URL to the canonical site origin.';
+    exit;
+}
 $flashVars = "game_server=" . $domain . "&url_path_server=" . $domain . "&portal_url=" . $domain . "&manual_server_selection=&start_step=0&useHashInName=";
 ?>
 <!DOCTYPE html>
