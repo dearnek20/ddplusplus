@@ -2,6 +2,15 @@
 session_start();
 require_once __DIR__ . "/db_connection.php";
 require_once __DIR__ . "/session_user.php";
+require_once __DIR__ . "/csrf.php";
+
+$submittedCsrfToken = isset($_POST["csrf_token"]) && is_string($_POST["csrf_token"])
+    ? $_POST["csrf_token"]
+    : null;
+if (!ddpp_validate_csrf_token($submittedCsrfToken)) {
+    http_response_code(403);
+    exit;
+}
 
 $errlvllen = "Ошибка! Длинный уровень. Максимальная длина: 5 символов";
 $errlvlreg = "Ошибка! Уровень не должен содержать недопустимые символы";
