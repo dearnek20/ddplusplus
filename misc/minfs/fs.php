@@ -1,10 +1,14 @@
 <?php
 /*
- * Минимальное ресурсное хранилище DD++.
- * Загружает ресурс из официального каталога и сохраняет локальную копию.
+ * Минимальное ресурсное хранилище Шарарама для DD++.
+ * Скачивает файл по полному имени, включая обе части hash!hash.swf,
+ * и сохраняет локальную копию для последующих запросов.
  */
 
-$upstreamBase = 'https://www.smeshariki.ru/fs/';
+$upstreamBases = array(
+    'https://www.smeshariki.ru/fs/',
+    'https://sharaball.ru/fs/'
+);
 
 function minfs_valid_name($filename)
 {
@@ -16,14 +20,14 @@ function minfs_valid_name($filename)
         return false;
     }
 
-    // Allow nested resource paths, but never filesystem/query metacharacters.
-    if (!preg_match('~\A[\p{L}\p{N}_ .()\-]+(?:/[\p{L}\p{N}_ .()\-]+)*\z~uD', $filename)) {
+    // '!' is significant in Shararama storage names: firstHash!secondHash.swf.
+    // Slashes are allowed only as ordinary nested path separators.
+    if (!preg_match('~\A[\p{L}\p{N}_().!-]+(?:/[\p{L}\p{N}_().!-]+)*\z~uD', $filename)) {
         return false;
     }
 
     foreach (explode('/', $filename) as $segment) {
-        if ($segment === '' || $segment === '.' || $segment === '..' ||
-            strlen($segment) > 255 || trim($segment) !== $segment) {
+        if ($segment === '' || $segment === '.' || $segment === '..' || strlen($segment) > 255) {
             return false;
         }
     }
@@ -73,34 +77,22 @@ function minfs_send_file($path, $filename)
 function minfs_remote_url($base, $filename)
 {
     $segments = explode('/', $filename);
-    $encoded = array_map('rawurlencode', $segments);
-    return $base . implode('/', $encoded);
+    $encoded = array();
+
+    foreach ($segments as $segment) {
+        // Keep the storage delimiter literal; some origin routes distinguish %21.
+        $encoded[] = str_replace('%21', '!', rawurlencode($segment));
+    }
+
+    return rtrim($base, '/') . '/' . implode('/', $encoded);
 }
 
-function minfs_download($url, $target)
+/**
+ * Fetch a URL into an already-open file handle.
+ * Returns [HTTP status, transport available].
+ */
+function minfs_fetch_to_handle($url, $output)
 {
-    $directory = dirname($target);
-    if (!is_dir($directory) && !@mkdir($directory, 0755, true) && !is_dir($directory)) {
-        http_response_code(503);
-        exit;
-    }
-
-    $temporaryPath = tempnam($directory, '.fs-cache-');
-    if ($temporaryPath === false) {
-        http_response_code(503);
-        exit;
-    }
-
-    $output = @fopen($temporaryPath, 'wb');
-    if ($output === false) {
-        @unlink($temporaryPath);
-        http_response_code(503);
-        exit;
-    }
-
-    $status = 0;
-    $success = false;
-
     if (function_exists('curl_init')) {
         $curl = curl_init($url);
         curl_setopt_array($curl, array(
@@ -120,7 +112,11 @@ function minfs_download($url, $target)
         $success = curl_exec($curl);
         $status = (int)curl_getinfo($curl, CURLINFO_HTTP_CODE);
         curl_close($curl);
-    } elseif (filter_var(ini_get('allow_url_fopen'), FILTER_VALIDATE_BOOLEAN)) {
+
+        return array($success !== false ? $status : 0, true);
+    }
+
+    if (filter_var(ini_get('allow_url_fopen'), FILTER_VALIDATE_BOOLEAN)) {
         $context = stream_context_create(array(
             'http' => array(
                 'method' => 'GET',
@@ -137,36 +133,90 @@ function minfs_download($url, $target)
         ));
 
         $input = @fopen($url, 'rb', false, $context);
-        if ($input !== false) {
-            if (isset($http_response_header) && is_array($http_response_header)) {
-                foreach ($http_response_header as $responseHeader) {
-                    if (preg_match('/^HTTP\\/\\S+\\s+(\\d{3})/', $responseHeader, $matches)) {
-                        $status = (int)$matches[1];
-                    }
+        if ($input === false) {
+            return array(0, true);
+        }
+
+        $status = 0;
+        if (isset($http_response_header) && is_array($http_response_header)) {
+            foreach ($http_response_header as $responseHeader) {
+                if (preg_match('~^HTTP/\S+\s+(\d{3})~', $responseHeader, $matches)) {
+                    $status = (int)$matches[1];
                 }
             }
-
-            if ($status === 200) {
-                $copied = stream_copy_to_stream($input, $output);
-                $success = ($copied !== false);
-            }
-            fclose($input);
         }
-    } else {
-        fclose($output);
+
+        if ($status === 200) {
+            $copied = stream_copy_to_stream($input, $output);
+            if ($copied === false) {
+                $status = 0;
+            }
+        }
+
+        fclose($input);
+        return array($status, true);
+    }
+
+    return array(503, false);
+}
+
+function minfs_download($filename, $target, $upstreamBases)
+{
+    $directory = dirname($target);
+    if (!is_dir($directory) && !@mkdir($directory, 0755, true) && !is_dir($directory)) {
+        http_response_code(503);
+        exit;
+    }
+
+    $temporaryPath = tempnam($directory, '.fs-cache-');
+    if ($temporaryPath === false) {
+        http_response_code(503);
+        exit;
+    }
+
+    $output = @fopen($temporaryPath, 'w+b');
+    if ($output === false) {
         @unlink($temporaryPath);
         http_response_code(503);
         exit;
     }
 
+    $lastStatus = 0;
+    $transportAvailable = true;
+    $downloaded = false;
+
+    foreach ($upstreamBases as $base) {
+        ftruncate($output, 0);
+        rewind($output);
+
+        list($status, $available) = minfs_fetch_to_handle(
+            minfs_remote_url($base, $filename),
+            $output
+        );
+
+        $lastStatus = $status;
+        $transportAvailable = $transportAvailable && $available;
+
+        clearstatcache(true, $temporaryPath);
+        $size = filesize($temporaryPath);
+
+        if ($status === 200 && $size !== false && $size > 0) {
+            $downloaded = true;
+            break;
+        }
+    }
+
     fclose($output);
 
-    clearstatcache(true, $temporaryPath);
-    $size = is_file($temporaryPath) ? filesize($temporaryPath) : false;
-
-    if ($success === false || $status !== 200 || $size === false || $size <= 0) {
+    if (!$transportAvailable) {
         @unlink($temporaryPath);
-        http_response_code($status === 404 ? 404 : 502);
+        http_response_code(503);
+        exit;
+    }
+
+    if (!$downloaded) {
+        @unlink($temporaryPath);
+        http_response_code($lastStatus === 404 ? 404 : 502);
         exit;
     }
 
@@ -196,5 +246,5 @@ if (is_file($localPath)) {
     minfs_send_file($localPath, $filename);
 }
 
-minfs_download(minfs_remote_url($upstreamBase, $filename), $localPath);
+minfs_download($filename, $localPath, $upstreamBases);
 minfs_send_file($localPath, $filename);
