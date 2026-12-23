@@ -4,6 +4,7 @@ header('Cache-Control: no-store, private');
 header('Pragma: no-cache');
 require_once __DIR__ . "/db_connection.php";
 require_once __DIR__ . "/loadvars_user.php";
+require_once __DIR__ . "/friends_storage.php";
 
 if (
     !isset($_GET['ticket']) ||
@@ -37,6 +38,27 @@ if (!$user) {
 // LoadVars.load() expects URL-encoded name/value pairs. Encoding each value prevents
 // characters such as &, +, and = in saved avatar/house data from corrupting later fields.
 $userData = ddpp_build_loadvars_user_data($user);
+
+// Список друзей хранится отдельно от MySQL: структура существующей БД не меняется.
+$userData['friends'] = '';
+$userData['friendrequests'] = '';
+try {
+    $ownerId = (int)$user['ID'];
+    $storedFriends = ddpp_friends_store_access(
+        function (&$state) use ($ownerId) {
+            return ddpp_friends_get_user_data($state, $ownerId);
+        },
+        false
+    );
+
+    $friendRows = ddpp_friends_get_named_rows($dbh, $storedFriends['friends'], true);
+    $requestRows = ddpp_friends_get_named_rows($dbh, $storedFriends['requests'], false);
+
+    $userData['friends'] = ddpp_friends_encode_rows($friendRows);
+    $userData['friendrequests'] = ddpp_friends_encode_rows($requestRows);
+} catch (Throwable $exception) {
+    // Ошибка файлового хранилища не должна блокировать вход в игру.
+}
 
 echo http_build_query($userData, '', '&');
 ?>
