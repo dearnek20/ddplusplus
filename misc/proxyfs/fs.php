@@ -1,10 +1,13 @@
 <?php
 /*
- * Проксирующее ресурсное хранилище DD++.
- * Сначала ищет локальный ресурс, иначе передаёт запрос удалённому каталогу.
+ * Проксирующее ресурсное хранилище Шарарама для DD++.
+ * Сначала ищет локальный файл, иначе скачивает его с одного из upstream-хостов.
  */
 
-$upstreamBase = 'https://www.smeshariki.ru/fs/';
+$upstreamBases = array(
+    'https://www.smeshariki.ru/fs/',
+    'https://sharaball.ru/fs/'
+);
 
 function proxyfs_valid_name($filename)
 {
@@ -16,14 +19,13 @@ function proxyfs_valid_name($filename)
         return false;
     }
 
-    // Keep nested paths while rejecting traversal and URL metacharacters.
-    if (!preg_match('~\A[\p{L}\p{N}_ .()\-]+(?:/[\p{L}\p{N}_ .()\-]+)*\z~uD', $filename)) {
+    // Keep both hashes around the literal '!' delimiter.
+    if (!preg_match('~\A[\p{L}\p{N}_().!-]+(?:/[\p{L}\p{N}_().!-]+)*\z~uD', $filename)) {
         return false;
     }
 
     foreach (explode('/', $filename) as $segment) {
-        if ($segment === '' || $segment === '.' || $segment === '..' ||
-            strlen($segment) > 255 || trim($segment) !== $segment) {
+        if ($segment === '' || $segment === '.' || $segment === '..' || strlen($segment) > 255) {
             return false;
         }
     }
@@ -73,15 +75,18 @@ function proxyfs_send_file($path, $filename)
 function proxyfs_remote_url($base, $filename)
 {
     $segments = explode('/', $filename);
-    $encoded = array_map('rawurlencode', $segments);
-    return $base . implode('/', $encoded);
+    $encoded = array();
+
+    foreach ($segments as $segment) {
+        // Do not encode the '!' storage delimiter.
+        $encoded[] = str_replace('%21', '!', rawurlencode($segment));
+    }
+
+    return rtrim($base, '/') . '/' . implode('/', $encoded);
 }
 
-function proxyfs_stream_remote($url, $filename)
+function proxyfs_fetch_remote($url)
 {
-    $status = 0;
-    $content = false;
-
     if (function_exists('curl_init')) {
         $curl = curl_init($url);
         curl_setopt_array($curl, array(
@@ -101,7 +106,11 @@ function proxyfs_stream_remote($url, $filename)
         $content = curl_exec($curl);
         $status = (int)curl_getinfo($curl, CURLINFO_HTTP_CODE);
         curl_close($curl);
-    } elseif (filter_var(ini_get('allow_url_fopen'), FILTER_VALIDATE_BOOLEAN)) {
+
+        return array($content, $content !== false ? $status : 0, true);
+    }
+
+    if (filter_var(ini_get('allow_url_fopen'), FILTER_VALIDATE_BOOLEAN)) {
         $context = stream_context_create(array(
             'http' => array(
                 'method' => 'GET',
@@ -118,20 +127,48 @@ function proxyfs_stream_remote($url, $filename)
         ));
 
         $content = @file_get_contents($url, false, $context);
+        $status = 0;
         if (isset($http_response_header) && is_array($http_response_header)) {
             foreach ($http_response_header as $responseHeader) {
-                if (preg_match('/^HTTP\\/\\S+\\s+(\\d{3})/', $responseHeader, $matches)) {
+                if (preg_match('~^HTTP/\S+\s+(\d{3})~', $responseHeader, $matches)) {
                     $status = (int)$matches[1];
                 }
             }
         }
-    } else {
+
+        return array($content, $status, true);
+    }
+
+    return array(false, 503, false);
+}
+
+function proxyfs_stream_remote($filename, $upstreamBases)
+{
+    $transportAvailable = true;
+    $lastStatus = 0;
+    $content = false;
+
+    foreach ($upstreamBases as $base) {
+        list($response, $status, $available) = proxyfs_fetch_remote(
+            proxyfs_remote_url($base, $filename)
+        );
+
+        $lastStatus = $status;
+        $transportAvailable = $transportAvailable && $available;
+
+        if ($response !== false && $status === 200) {
+            $content = $response;
+            break;
+        }
+    }
+
+    if (!$transportAvailable) {
         http_response_code(503);
         exit;
     }
 
-    if ($content === false || $status !== 200) {
-        http_response_code($status === 404 ? 404 : 502);
+    if ($content === false) {
+        http_response_code($lastStatus === 404 ? 404 : 502);
         exit;
     }
 
@@ -163,4 +200,4 @@ if (is_file($localPath)) {
     proxyfs_send_file($localPath, $filename);
 }
 
-proxyfs_stream_remote(proxyfs_remote_url($upstreamBase, $filename), $filename);
+proxyfs_stream_remote($filename, $upstreamBases);
