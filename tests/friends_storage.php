@@ -126,6 +126,15 @@ try {
     );
     check_friends($writeResult === 'requested', 'file storage write should succeed');
 
+    $secondWrite = ddpp_friends_store_access(
+        function (&$storedState) {
+            return ddpp_friends_add_request($storedState, 81, 82, 500);
+        },
+        true,
+        $storageDirectory
+    );
+    check_friends($secondWrite === 'requested', 'subsequent write should replace the existing JSON file');
+
     $readResult = ddpp_friends_store_access(
         function (&$storedState) {
             return ddpp_friends_get_user_data($storedState, 80);
