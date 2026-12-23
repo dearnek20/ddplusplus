@@ -1,12 +1,24 @@
-# Проксирующее флеш-хранилище DD++
+# Проксирующее Flash-хранилище Шарарама
 
-Ищет ресурс в локальной папке `/fs/`. Если файла нет, запрашивает его у upstream-хранилищ Шарарама и сразу передаёт ответ клиенту без локального кэширования.
+Сначала ищет файл в локальной папке `/fs/`. Если файла нет, запрашивает его из `shararam.ru/fs/` и передаёт ответ клиенту без локального кэширования.
+
+## Формат адресов
+
+Согласно описанию хранилища, старое имя:
+
+`81mpriopmjrf.swf?z1q3j2`
+
+получает в новой схеме каталог из первых двух символов. Например:
+
+`z7f7003lie84r.swf` → `z7/f7003lie84r.swf`
+
+Уже разделённые пути не изменяются. Старый cache-token после `?` не считается частью имени файла.
 
 ## Установка
 
 1. Создайте на сайте папку `fs`.
-2. Поместите `fs.php` из этой папки в `/fs/fs.php`.
-3. Убедитесь, что PHP имеет доступ к сети через cURL или HTTPS-потоки (`allow_url_fopen`).
+2. Поместите этот `fs.php` в `/fs/fs.php`.
+3. Убедитесь, что PHP имеет сетевой доступ через cURL или HTTPS-потоки (`allow_url_fopen`).
 4. Включите Apache `mod_rewrite` и разрешите `AllowOverride FileInfo` (или `AllowOverride All`).
 5. Добавьте правила в корневой `.htaccess`:
 
@@ -14,10 +26,10 @@
 <IfModule mod_rewrite.c>
 RewriteEngine On
 
-# Preserve the complete filename, including both parts of hash!hash.swf.
-# This also handles nested folders and direct (non-versioned) resource URLs.
+# Current Shararama resources use /fs/xy/rest-of-hash.swf.
+# Legacy flat hashes and old ?cacheToken URLs are handled by the PHP script.
 RewriteCond %{REQUEST_FILENAME} !-f
-RewriteRule ^fs/(.+\.(swf|png|jpe?g))$ /fs/fs.php?filename=$1 [NC,L]
+RewriteRule ^fs/(.+\.(swf|png|jpe?g))$ /fs/fs.php?filename=$1 [B,NC,QSA,L]
 
 RewriteRule ^async/ServerAction$ ServerAction.php [L]
 RewriteRule ^async/Ping$ ping.php [L]
@@ -25,17 +37,4 @@ RewriteRule ^logout$ logout.php [L]
 </IfModule>
 ```
 
-## Важные детали формата хранилища
-
-- Полное имя файла передаётся целиком, включая разделитель `!` и обе части hash.
-- Поддерживается формат `firstHash!secondHash.swf`, а также обычные имена ресурсов.
-- Запрос пробуется на `www.smeshariki.ru/fs/`, затем на `sharaball.ru/fs/`.
-- Поддерживаются вложенные пути и расширения `.swf`, `.png`, `.jpg`, `.jpeg`.
-- Локальные файлы по-прежнему имеют приоритет над удалённым хранилищем.
-
-## Диагностика
-
-- `400`: имя ресурса некорректно.
-- `404`: оба upstream-хранилища сообщили, что такого файла нет.
-- `502`: upstream-хранилища недоступны или вернули неожиданный статус.
-- `503`: на сервере нет ни cURL, ни включённого `allow_url_fopen`.
+Локальные файлы имеют приоритет. В отличие от minfs, proxyfs не сохраняет удалённые ответы на диск.
