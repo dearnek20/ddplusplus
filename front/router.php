@@ -1,6 +1,6 @@
 <?php
 /**
- * Router for PHP's built-in development server.
+ * Optional router for PHP's built-in development server.
  *
  * Start from the website document root with:
  * php -S localhost:8000 -t . router.php
@@ -17,44 +17,61 @@ if (!is_string($path)) {
 }
 
 $path = rawurldecode($path);
+if (strpos($path, "\0") !== false || strpos($path, "\\") !== false) {
+    http_response_code(400);
+    exit;
+}
+
 $path = rtrim($path, '/');
 if ($path === '') {
     $path = '/';
 }
 
-$routes = array(
-    '/async/ServerAction' => __DIR__ . '/ServerAction.php',
-    '/async/Ping' => __DIR__ . '/ping.php',
-    '/logout' => __DIR__ . '/logout.php'
-);
-
-if (isset($routes[$path]) && is_file($routes[$path])) {
-    require $routes[$path];
+// Each application route has a fixed target; request data never selects a PHP file.
+if ($path === '/async/ServerAction') {
+    require __DIR__ . '/ServerAction.php';
     return true;
 }
 
-// Serve existing files normally. When a resource is not cached locally,
-// forward /fs/... requests to the installed minfs/proxyfs handler.
+if ($path === '/async/Ping') {
+    require __DIR__ . '/ping.php';
+    return true;
+}
+
+if ($path === '/logout') {
+    require __DIR__ . '/logout.php';
+    return true;
+}
+
+// Keep the optional minfs/proxyfs endpoint working, but accept only safe media paths.
 if (strncmp($path, '/fs/', 4) === 0) {
-    $localPath = __DIR__ . str_replace('/', DIRECTORY_SEPARATOR, $path);
-    $realLocalPath = realpath($localPath);
-    $realRoot = realpath(__DIR__);
+    $filename = substr($path, 4);
 
     if (
-        $realLocalPath !== false &&
-        $realRoot !== false &&
-        strpos($realLocalPath, $realRoot . DIRECTORY_SEPARATOR) === 0 &&
-        is_file($realLocalPath)
+        $filename === '' ||
+        strlen($filename) > 512 ||
+        !preg_match('~\A[A-Za-z0-9][A-Za-z0-9_.\-/]*\z~D', $filename)
     ) {
-        return false;
+        http_response_code(400);
+        exit;
     }
 
-    $fsHandler = __DIR__ . '/fs/fs.php';
-    if (is_file($fsHandler)) {
-        $_GET['filename'] = substr($path, 4);
-        require $fsHandler;
-        return true;
+    foreach (explode('/', $filename) as $segment) {
+        if ($segment === '' || $segment === '.' || $segment === '..' || strlen($segment) > 255) {
+            http_response_code(400);
+            exit;
+        }
     }
+
+    $extension = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
+    if (!in_array($extension, array('swf', 'png', 'jpg', 'jpeg'), true)) {
+        http_response_code(404);
+        exit;
+    }
+
+    $_GET['filename'] = $filename;
+    require __DIR__ . '/fs/fs.php';
+    return true;
 }
 
 return false;
