@@ -39,7 +39,7 @@ check_game_launch(
 check_game_launch(
     strpos($router, "require __DIR__ . '/fs/fs.php';") !== false &&
     strpos($router, 'proxyfs_valid_name') === false &&
-    strpos($router, "require $routes[") === false &&
+    strpos($router, 'require $routes[') === false &&
     strpos($router, 'require $fsHandler') === false,
     'resource routing must use a fixed handler and never dynamically select a PHP include'
 );
