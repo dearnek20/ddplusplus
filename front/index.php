@@ -1,4 +1,28 @@
 <?php
+// Route Flash endpoints before the login-page redirect below.
+// This is a fallback for PHP development servers or front controllers that
+// pass unknown paths to index.php instead of using front/router.php or .htaccess.
+$requestPath = isset($_SERVER['REQUEST_URI']) && is_string($_SERVER['REQUEST_URI'])
+    ? parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH)
+    : '/';
+
+if (is_string($requestPath)) {
+    $requestPath = rtrim($requestPath, '/');
+    if ($requestPath === '') {
+        $requestPath = '/';
+    }
+
+    if ($requestPath === '/async/ServerAction') {
+        require __DIR__ . '/ServerAction.php';
+        exit;
+    }
+
+    if ($requestPath === '/async/Ping') {
+        require __DIR__ . '/ping.php';
+        exit;
+    }
+}
+
 session_start();
 require_once __DIR__ . '/ticket.php';
 require_once __DIR__ . '/db_connection.php';
