@@ -32,12 +32,22 @@ check_game_launch(
     'Apache must route the Flash ServerAction path to its PHP handler'
 );
 check_game_launch(
-    strpos($router, "'/async/ServerAction' => __DIR__ . '/ServerAction.php'") !== false,
-    'PHP built-in server router must dispatch the Flash ServerAction path'
+    strpos($router, "require __DIR__ . '/ServerAction.php';") !== false &&
+    strpos($router, "require __DIR__ . '/ping.php';") !== false,
+    'PHP built-in server router must use fixed application handler paths'
 );
 check_game_launch(
-    strpos($router, "'/async/Ping' => __DIR__ . '/ping.php'") !== false,
-    'PHP built-in server router must dispatch the Ping path'
+    strpos($router, "require __DIR__ . '/fs/fs.php';") !== false &&
+    strpos($router, 'proxyfs_valid_name') === false &&
+    strpos($router, 'require $routes[') === false &&
+    strpos($router, 'require $fsHandler') === false,
+    'resource routing must use a fixed handler and never dynamically select a PHP include'
+);
+check_game_launch(
+    strpos($router, 'explode(\'/\', $filename)') !== false &&
+    strpos($router, "'..'") !== false &&
+    strpos($router, "array('swf', 'png', 'jpg', 'jpeg')") !== false,
+    'resource routing must reject traversal segments and non-media extensions'
 );
 
 echo "Game launch tests passed." . PHP_EOL;
