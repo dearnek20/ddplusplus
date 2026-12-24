@@ -34,6 +34,9 @@ jobs:
       - name: Test ServerAction RTMP host
         run: php tests/server_action_host.php
 
+      - name: Test game launch and routing
+        run: php tests/game_launch.php
+
       - name: Test Flash LoadVars contract
         run: php tests/flash_loadvars_contract.php
 
