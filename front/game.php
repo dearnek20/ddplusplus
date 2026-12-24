@@ -21,18 +21,19 @@ $flashVars = "game_server=" . $domain . "&url_path_server=" . $domain . "&portal
 ?>
 <!DOCTYPE html>
 <html>
-
 <head>
     <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>DD++</title>
     <link type="image/png" href="/favicon.png" rel="icon" />
     <link rel="stylesheet" href="/game.css">
 </head>
-
 <body>
     <div class="container">
         <div class="centered">
-            <object id="base" name="base" menu="true" allowfullscreen="true" allowscriptaccess="always" type="application/x-shockwave-flash" data="base.swf?v=1337" style="width: 100%"><param name="flashvars" value="<?php echo htmlspecialchars($flashVars, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>"></object>
+            <object id="base" name="base" menu="true" allowfullscreen="true" allowscriptaccess="always" type="application/x-shockwave-flash" data="base.swf?v=1337" style="display:block;width:100%;height:100vh;">
+                <param name="flashvars" value="<?php echo htmlspecialchars($flashVars, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>">
+            </object>
         </div>
     </div>
     <p><a href="/cabinet.php">Кабинет</a></p>
@@ -40,14 +41,30 @@ $flashVars = "game_server=" . $domain . "&url_path_server=" . $domain . "&portal
         <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($logoutCsrfToken, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>">
         <button type="submit">Выйти</button>
     </form>
-    <script src="https://code.jquery.com/jquery-3.3.1.min.js" integrity="sha256-FgpCb/KJLNfOu91ta32o/NMZxltwRo8QtmkMRdAu8=" crossorigin="anonymous"></script>
     <script type="text/javascript">
-        function resize_embed() {
-            $("#base").height(($(window).height() / $(window).width()) * $("#base").width());
-        }
-        $(document).ready(resize_embed);
-        $(window).resize(resize_embed);
+        (function () {
+            var game = document.getElementById('base');
+
+            function resizeEmbed() {
+                if (!game) {
+                    return;
+                }
+
+                var viewportWidth = window.innerWidth || document.documentElement.clientWidth;
+                var viewportHeight = window.innerHeight || document.documentElement.clientHeight;
+                var gameWidth = game.getBoundingClientRect().width || viewportWidth;
+
+                if (viewportWidth <= 0 || viewportHeight <= 0 || gameWidth <= 0) {
+                    return;
+                }
+
+                game.style.height = Math.round((viewportHeight / viewportWidth) * gameWidth) + 'px';
+            }
+
+            resizeEmbed();
+            window.addEventListener('load', resizeEmbed);
+            window.addEventListener('resize', resizeEmbed);
+        })();
     </script>
 </body>
-
 </html>

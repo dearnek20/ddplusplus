@@ -6,7 +6,8 @@ RewriteEngine On
 RewriteCond %{REQUEST_FILENAME} !-f
 RewriteRule ^fs/(.+\.(swf|png|jpe?g))$ /fs/fs.php?filename=$1 [B,NC,QSA,L]
 
-RewriteRule ^async/ServerAction$ ServerAction.php [L]
-RewriteRule ^async/Ping$ ping.php [L]
-RewriteRule ^logout$ logout.php [L]
+# Use the PHP handlers directly and stop parent/front-controller rewrites.
+RewriteRule ^async/ServerAction/?$ /ServerAction.php [END]
+RewriteRule ^async/Ping/?$ /ping.php [END]
+RewriteRule ^logout/?$ /logout.php [END]
 </IfModule>
