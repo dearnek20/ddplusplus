@@ -72,9 +72,8 @@ if (strncmp($path, '/fs/', 4) === 0) {
 
     $_GET['filename'] = $filename;
 
-    $installedHandler = __DIR__ . '/fs/fs.php';
-    if (is_file($installedHandler)) {
-        require $installedHandler;
+    if (is_file(__DIR__ . '/fs/fs.php')) {
+        require __DIR__ . '/fs/fs.php';
         return true;
     }
 
