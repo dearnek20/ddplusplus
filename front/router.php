@@ -1,9 +1,9 @@
 <?php
 /**
- * Optional router for PHP's built-in development server.
+ * Router for PHP's built-in development server.
  *
- * Start from the website document root with:
- * php -S localhost:8000 -t . router.php
+ * Start from the repository root with:
+ * php -S localhost:8000 -t front front/router.php
  *
  * Apache users should use the provided .htaccess instead.
  */
@@ -43,7 +43,8 @@ if ($path === '/logout') {
     return true;
 }
 
-// Keep the optional minfs/proxyfs endpoint working, but accept only safe media paths.
+// Serve Shararama resources on demand. A deployed site can install one handler
+// as /fs/fs.php. When running from the repository, use the bundled module.
 if (strncmp($path, '/fs/', 4) === 0) {
     $filename = substr($path, 4);
 
@@ -70,7 +71,32 @@ if (strncmp($path, '/fs/', 4) === 0) {
     }
 
     $_GET['filename'] = $filename;
-    require __DIR__ . '/fs/fs.php';
+
+    $installedHandler = __DIR__ . '/fs/fs.php';
+    if (is_file($installedHandler)) {
+        require $installedHandler;
+        return true;
+    }
+
+    $mode = getenv('DDPP_FS_MODE');
+    if ($mode === false || $mode === '') {
+        $mode = 'minfs';
+    }
+    $mode = strtolower(trim($mode));
+
+    if ($mode === 'minfs') {
+        require __DIR__ . '/../misc/minfs/fs.php';
+        return true;
+    }
+
+    if ($mode === 'proxyfs') {
+        require __DIR__ . '/../misc/proxyfs/fs.php';
+        return true;
+    }
+
+    http_response_code(500);
+    header('Content-Type: text/plain; charset=utf-8');
+    echo 'Invalid DDPP_FS_MODE. Use minfs or proxyfs.';
     return true;
 }
 
