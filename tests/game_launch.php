@@ -53,7 +53,7 @@ check_game_launch(
     'installed FS handler must use a fixed path and never a request-selected PHP include'
 );
 check_game_launch(
-    strpos($router, "explode('/', $filename)") !== false &&
+    strpos($router, "explode('/', \\$filename)") !== false &&
     strpos($router, "'..'") !== false &&
     strpos($router, "array('swf', 'png', 'jpg', 'jpeg')") !== false,
     'resource routing must reject traversal segments and non-media extensions'
