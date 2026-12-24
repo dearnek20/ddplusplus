@@ -52,8 +52,8 @@ check_game_launch(
     'resource routing must reject traversal segments and non-media extensions'
 );
 
-$actionRoutePosition = strpos($frontController, "if ($requestPath === '/async/ServerAction')");
-$pingRoutePosition = strpos($frontController, "if ($requestPath === '/async/Ping')");
+$actionRoutePosition = strpos($frontController, "if (\$requestPath === '/async/ServerAction')");
+$pingRoutePosition = strpos($frontController, "if (\$requestPath === '/async/Ping')");
 $sessionStartPosition = strpos($frontController, 'session_start();');
 check_game_launch(
     $actionRoutePosition !== false &&
