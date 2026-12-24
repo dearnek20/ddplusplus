@@ -11,11 +11,13 @@ $gamePage = file_get_contents(__DIR__ . '/../front/game.php');
 $gameCss = file_get_contents(__DIR__ . '/../front/game.css');
 $rewriteRules = file_get_contents(__DIR__ . '/../front/.htaccess');
 $router = file_get_contents(__DIR__ . '/../front/router.php');
+$frontController = file_get_contents(__DIR__ . '/../front/index.php');
 
 check_game_launch($gamePage !== false, 'game.php should be readable');
 check_game_launch($gameCss !== false, 'game.css should be readable');
 check_game_launch($rewriteRules !== false, '.htaccess should be readable');
 check_game_launch($router !== false, 'router.php should be readable');
+check_game_launch($frontController !== false, 'index.php should be readable');
 
 check_game_launch(
     strpos($gamePage, 'jquery-3.3.1.min.js') === false,
@@ -48,6 +50,20 @@ check_game_launch(
     strpos($router, "'..'") !== false &&
     strpos($router, "array('swf', 'png', 'jpg', 'jpeg')") !== false,
     'resource routing must reject traversal segments and non-media extensions'
+);
+
+$actionRoutePosition = strpos($frontController, "if ($requestPath === '/async/ServerAction')");
+$pingRoutePosition = strpos($frontController, "if ($requestPath === '/async/Ping')");
+$sessionStartPosition = strpos($frontController, 'session_start();');
+check_game_launch(
+    $actionRoutePosition !== false &&
+    $pingRoutePosition !== false &&
+    $sessionStartPosition !== false &&
+    $actionRoutePosition < $sessionStartPosition &&
+    $pingRoutePosition < $sessionStartPosition &&
+    strpos($frontController, "require __DIR__ . '/ServerAction.php';") !== false &&
+    strpos($frontController, "require __DIR__ . '/ping.php';") !== false,
+    'front-controller fallback must dispatch Flash endpoints before the login-page redirect'
 );
 
 echo "Game launch tests passed." . PHP_EOL;
