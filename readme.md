@@ -1,6 +1,6 @@
 # DaisyDale++
 
-**DaisyDale++** - это форк open-source сервера для аватарчата, частично совместимого с клиентом игры "Шарарам"
+**DaisyDaleDale++** - это форк open-source сервера для аватарчата, частично совместимого с клиентом игры "Шарарам"
 
 # Плюсы DD++
 Из плюсов можно выделить:
@@ -14,13 +14,13 @@
 # Требования
 Для создания сервера с Дейзи Дейлом вам нужны
 
-1. Adobe Media Server (для: [Windows x64](https://download.macromedia.com/pub/adobemediaserver/5_0_15/AdobeMediaServer5_x64.exe), [Linux x64](https://download.macromedia.com/pub/adobemediaserver/5_0_15/AdobeMediaServer5_x64.tar.gz)) (для 32-х битных систем Windows можно попробовать использовать [эту](https://download.macromedia.com/pub/flashmediaserver/updates/3_5_4/Windows/FlashMediaServer3.5.exe) версию), apache **не** ставим и **убираем** использовние порта 80)
+1. Adobe Media Server (для: [Windows x64](https://download.macromedia.com/pub/adobemediaserver/5_0_15/AdobeMediaServer5_x64.exe), [Linux x64](https://download.macromedia.com/pub/adobemediaserver/5_0_15/AdobeMediaServer5_x64.tar.gz)) (для 32-х битных систем Windows можно попробовать использовать [эту](https://download.macromedia.com/pub/flashmediaserver/updates/3_5_4/Windows/FlashMediaServer3.5.exe), Apache **не** ставим и **убираем** использование порта 80)
 
 2. [XAMPP](https://bit.ly/2TgobyD) или другой вебсервер с PHP
 
 3. SWF База Файлов Шарарама
 
-4. [MariaDB](https://mariadb.org/download/) или [MySQL](https://dev.mysql.com/downloads/mysql/) (для хранения аккаунтов) (в случае с [XAMPP](https://bit.ly/2TgobyD) идёт в комплекте)
+4. [MariaDB](https://mariadb.org/download/) или [MySQL](https://dev.mysql.com/downloads/) (для хранения аккаунтов) (в случае с [XAMPP](https://bit.ly/2TgobyD) идёт в комплекте)
 
 # Установка
 
@@ -32,9 +32,25 @@
 6. Запускаем Adobe Media Server и Adobe Media Administration Server.
 7. Теперь вы можете зайти на `localhost` и наслаждаться игрой.
 
-Для встроенного PHP-сервера используйте роутер из корня сайта: `php -S localhost:8000 -t . router.php`. Встроенный сервер PHP не читает `.htaccess`, поэтому без `router.php` Flash-запросы к `/async/ServerAction` не попадут в нужный обработчик. Для XAMPP/Apache используйте `.htaccess` и включённый `mod_rewrite`.
+## Запуск через встроенный PHP-сервер
 
-Список друзей и заявки сохраняются отдельно в файловом каталоге \`friends-storage\` рядом с PHP API. Таблица \`users\`, \`dump.sql\` и существующая структура MySQL не меняются. PHP должен иметь право создавать и изменять файлы в этом каталоге. В Apache доступ к каталогу закрыт вложенным \`.htaccess\`. Если используется Nginx, задайте переменную окружения \`DDPP_FRIENDS_STORAGE_DIR\` на каталог вне корня сайта и отдельно запретите к нему прямой HTTP-доступ.
+**Если запускаете из корня репозитория**, используйте папку `front` как document root и явно укажите файл роутера:
+
+```bash
+php -S localhost:8000 -t front front/router.php
+```
+
+**Если вы уже скопировали содержимое папки `front` в корень сайта** (например, `htdocs`), откройте эту папку в терминале и выполните:
+
+```bash
+php -S localhost:8000 -t . router.php
+```
+
+Не запускайте встроенный сервер из корня репозитория с `-t .`: тогда `front` не является корнем сайта и запросы игры могут попасть в обработчик страницы входа. Встроенный сервер PHP не читает `.htaccess`; для XAMPP/Apache используйте `.htaccess` и включённый `mod_rewrite`.
+
+Сама страница входа также содержит резервную маршрутизацию для `/async/ServerAction` и `/async/Ping`, чтобы эти запросы не перехватывались редиректом авторизованного пользователя на `/game.php`.
+
+Список друзей и заявки сохраняются отдельно в файловом каталоге `friends-storage` рядом с PHP API. Таблица `users`, `dump.sql` и существующая структура MySQL не меняются. PHP должен иметь право создавать и изменять файлы в этом каталоге. В Apache доступ к каталогу закрыт вложенным `.htaccess`. Если используется Nginx, задайте переменную окружения `DDPP_FRIENDS_STORAGE_DIR` на каталог вне корня сайта и отдельно запретите к нему прямой HTTP-доступ.
 
 # Публичный адрес сайта и RTMP-сервера
 
@@ -80,4 +96,4 @@ SetEnv DDPP_RTMP_HOST "ams.example.com"
 
 # Лицензия
 
-Делайте что хотите, но на ваш страх и риск.
+Делайте что хотите, но на свой страх и риск.
