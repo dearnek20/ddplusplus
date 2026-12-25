@@ -1,5 +1,8 @@
 <?php
-/* Данные от базы */
+require_once __DIR__ . '/php_diagnostics.php';
+ddpp_diagnostics_log('front.database.connect_start');
+
+ /* Данные от базы */
 $host = 'localhost'; // Хост
 $user = 'root'; // Юзер
 $password = ''; // Пароль
@@ -14,9 +17,11 @@ try
         $password
     );
     $dbh->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+    ddpp_diagnostics_log('front.database.connect_success');
 }
 catch(PDOException $e)
 {
+    ddpp_diagnostics_exception('front.database.connect_failed', $e);
     echo 'Ошибка! Попробуйте зайти в следующий раз!';
     die;
 }
