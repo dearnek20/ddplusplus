@@ -4,6 +4,20 @@
  * Сначала ищет локальный файл, иначе запрашивает shararam.ru/fs/.
  */
 
+$ddppDiagnosticsCandidates = array(
+    __DIR__ . '/../../front/php_diagnostics.php',
+    __DIR__ . '/../php_diagnostics.php'
+);
+foreach ($ddppDiagnosticsCandidates as $ddppDiagnosticsFile) {
+    if (is_file($ddppDiagnosticsFile)) {
+        require_once $ddppDiagnosticsFile;
+        break;
+    }
+}
+if (function_exists('ddpp_diagnostics_start')) {
+    ddpp_diagnostics_start('proxyfs');
+}
+
 $upstreamBases = array(
     'https://shararam.ru/fs/',
     'http://shararam.ru/fs/'
@@ -86,6 +100,7 @@ function proxyfs_send_file($path, $filename)
         exit;
     }
 
+    if (function_exists('ddpp_diagnostics_log')) ddpp_diagnostics_log('proxyfs.local_file_served', array('filename' => $filename, 'bytes' => $size));
     header('Content-Type: ' . proxyfs_content_type($filename));
     header('Content-Length: ' . $size);
     header('Cache-Control: public, max-age=14400');
@@ -122,9 +137,10 @@ function proxyfs_fetch_remote($url)
 
         $content = curl_exec($curl);
         $status = (int)curl_getinfo($curl, CURLINFO_HTTP_CODE);
+        $curlErrno = (int)curl_errno($curl);
         curl_close($curl);
 
-        return array($content, $content !== false ? $status : 0, true);
+        return array($content, $content !== false ? $status : 0, true, $curlErrno > 0 ? 'curl_errno_' . $curlErrno : '');
     }
 
     if (filter_var(ini_get('allow_url_fopen'), FILTER_VALIDATE_BOOLEAN)) {
@@ -153,10 +169,10 @@ function proxyfs_fetch_remote($url)
             }
         }
 
-        return array($content, $status, true);
+        return array($content, $status, true, $content === false ? 'stream_fetch_failed' : '');
     }
 
-    return array(false, 503, false);
+    return array(false, 503, false, 'no_curl_or_url_fopen');
 }
 
 function proxyfs_stream_remote($filename, $upstreamBases, $querySuffix)
@@ -168,9 +184,23 @@ function proxyfs_stream_remote($filename, $upstreamBases, $querySuffix)
 
     foreach ($upstreamBases as $base) {
         foreach ($paths as $upstreamPath) {
-            list($response, $status, $available) = proxyfs_fetch_remote(
+            $remoteHost = parse_url($base, PHP_URL_HOST);
+            if (function_exists('ddpp_diagnostics_log')) ddpp_diagnostics_log('proxyfs.upstream_attempt', array(
+                'filename' => $filename,
+                'upstream_host' => is_string($remoteHost) ? $remoteHost : '',
+                'upstream_path' => $upstreamPath
+            ));
+            list($response, $status, $available, $transportError) = proxyfs_fetch_remote(
                 proxyfs_remote_url($base, $upstreamPath, $querySuffix)
             );
+            if (function_exists('ddpp_diagnostics_log')) ddpp_diagnostics_log('proxyfs.upstream_result', array(
+                'filename' => $filename,
+                'upstream_path' => $upstreamPath,
+                'http_status' => $status,
+                'transport_available' => $available,
+                'transport_error' => $transportError,
+                'response_bytes' => is_string($response) ? strlen($response) : 0
+            ), $status === 200 ? 'INFO' : 'WARNING');
 
             $lastStatus = $status;
             $transportAvailable = $transportAvailable && $available;
@@ -183,15 +213,18 @@ function proxyfs_stream_remote($filename, $upstreamBases, $querySuffix)
     }
 
     if (!$transportAvailable) {
+        if (function_exists('ddpp_diagnostics_log')) ddpp_diagnostics_log('proxyfs.transport_unavailable', array('filename' => $filename), 'ERROR');
         http_response_code(503);
         exit;
     }
 
     if ($content === false) {
+        if (function_exists('ddpp_diagnostics_log')) ddpp_diagnostics_log('proxyfs.upstream_failed', array('filename' => $filename, 'last_http_status' => $lastStatus), 'ERROR');
         http_response_code($lastStatus === 404 ? 404 : 502);
         exit;
     }
 
+    if (function_exists('ddpp_diagnostics_log')) ddpp_diagnostics_log('proxyfs.remote_file_served', array('filename' => $filename, 'bytes' => strlen($content)));
     header('Content-Type: ' . proxyfs_content_type($filename));
     header('Content-Length: ' . strlen($content));
     header('Cache-Control: public, max-age=14400');
@@ -217,7 +250,9 @@ $localPath = __DIR__ . DIRECTORY_SEPARATOR .
     str_replace('/', DIRECTORY_SEPARATOR, $filename);
 
 if (is_file($localPath)) {
+    if (function_exists('ddpp_diagnostics_log')) ddpp_diagnostics_log('proxyfs.local_cache_hit', array('filename' => $filename));
     proxyfs_send_file($localPath, $filename);
 }
 
+if (function_exists('ddpp_diagnostics_log')) ddpp_diagnostics_log('proxyfs.local_cache_miss', array('filename' => $filename));
 proxyfs_stream_remote($filename, $upstreamBases, proxyfs_legacy_query_suffix());

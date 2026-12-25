@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/php_diagnostics.php';
 /**
  * Router for PHP's built-in development server.
  *
@@ -25,6 +26,12 @@ if (strpos($path, "\0") !== false || strpos($path, "\\") !== false) {
 $path = rtrim($path, '/');
 if ($path === '') {
     $path = '/';
+}
+
+// Log only dynamic PHP endpoints; static game assets are left to the web server.
+if ($path === '/async/ServerAction' || $path === '/async/Ping' || strncmp($path, '/fs/', 4) === 0) {
+    ddpp_diagnostics_start('php_router');
+    ddpp_diagnostics_log('php_router.route_selected', array('route' => $path));
 }
 
 // Each application route has a fixed target; request data never selects a PHP file.
@@ -73,6 +80,7 @@ if (strncmp($path, '/fs/', 4) === 0) {
     $_GET['filename'] = $filename;
 
     if (is_file(__DIR__ . '/fs/fs.php')) {
+        ddpp_diagnostics_log('php_router.fs_handler_selected', array('handler' => 'front/fs/fs.php', 'filename' => $filename));
         require __DIR__ . '/fs/fs.php';
         return true;
     }
@@ -84,11 +92,13 @@ if (strncmp($path, '/fs/', 4) === 0) {
     $mode = strtolower(trim($mode));
 
     if ($mode === 'minfs') {
+        ddpp_diagnostics_log('php_router.fs_handler_selected', array('handler' => 'minfs', 'filename' => $filename));
         require __DIR__ . '/../misc/minfs/fs.php';
         return true;
     }
 
     if ($mode === 'proxyfs') {
+        ddpp_diagnostics_log('php_router.fs_handler_selected', array('handler' => 'proxyfs', 'filename' => $filename));
         require __DIR__ . '/../misc/proxyfs/fs.php';
         return true;
     }

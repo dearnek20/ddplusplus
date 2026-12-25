@@ -5,6 +5,20 @@
  * ab123456789.swf -> ab/123456789.swf
  */
 
+$ddppDiagnosticsCandidates = array(
+    __DIR__ . '/../../front/php_diagnostics.php',
+    __DIR__ . '/../php_diagnostics.php'
+);
+foreach ($ddppDiagnosticsCandidates as $ddppDiagnosticsFile) {
+    if (is_file($ddppDiagnosticsFile)) {
+        require_once $ddppDiagnosticsFile;
+        break;
+    }
+}
+if (function_exists('ddpp_diagnostics_start')) {
+    ddpp_diagnostics_start('minfs');
+}
+
 $upstreamBases = array(
     'https://shararam.ru/fs/',
     'http://shararam.ru/fs/'
@@ -96,6 +110,9 @@ function minfs_send_file($path, $filename)
         exit;
     }
 
+    if (function_exists('ddpp_diagnostics_log')) {
+        ddpp_diagnostics_log('minfs.cache_file_served', array('filename' => $filename, 'bytes' => $size));
+    }
     header('Content-Type: ' . minfs_content_type($filename));
     header('Content-Length: ' . $size);
     header('Cache-Control: public, max-age=14400');
@@ -136,9 +153,10 @@ function minfs_fetch_to_handle($url, $output)
 
         $success = curl_exec($curl);
         $status = (int)curl_getinfo($curl, CURLINFO_HTTP_CODE);
+        $curlErrno = (int)curl_errno($curl);
         curl_close($curl);
 
-        return array($success !== false ? $status : 0, true);
+        return array($success !== false ? $status : 0, true, $curlErrno > 0 ? 'curl_errno_' . $curlErrno : '');
     }
 
     if (filter_var(ini_get('allow_url_fopen'), FILTER_VALIDATE_BOOLEAN)) {
@@ -159,7 +177,7 @@ function minfs_fetch_to_handle($url, $output)
 
         $input = @fopen($url, 'rb', false, $context);
         if ($input === false) {
-            return array(0, true);
+            return array(0, true, 'stream_open_failed');
         }
 
         $status = 0;
@@ -179,28 +197,31 @@ function minfs_fetch_to_handle($url, $output)
         }
 
         fclose($input);
-        return array($status, true);
+        return array($status, true, '');
     }
 
-    return array(503, false);
+    return array(503, false, 'no_curl_or_url_fopen');
 }
 
 function minfs_download($filename, $target, $upstreamBases, $querySuffix)
 {
     $directory = dirname($target);
     if (!is_dir($directory) && !@mkdir($directory, 0755, true) && !is_dir($directory)) {
+        if (function_exists('ddpp_diagnostics_log')) ddpp_diagnostics_log('minfs.cache_directory_create_failed', array('filename' => $filename), 'ERROR');
         http_response_code(503);
         exit;
     }
 
     $temporaryPath = tempnam($directory, '.fs-cache-');
     if ($temporaryPath === false) {
+        if (function_exists('ddpp_diagnostics_log')) ddpp_diagnostics_log('minfs.temp_file_create_failed', array('filename' => $filename), 'ERROR');
         http_response_code(503);
         exit;
     }
 
     $output = @fopen($temporaryPath, 'w+b');
     if ($output === false) {
+        if (function_exists('ddpp_diagnostics_log')) ddpp_diagnostics_log('minfs.temp_file_open_failed', array('filename' => $filename), 'ERROR');
         @unlink($temporaryPath);
         http_response_code(503);
         exit;
@@ -216,10 +237,21 @@ function minfs_download($filename, $target, $upstreamBases, $querySuffix)
             ftruncate($output, 0);
             rewind($output);
 
-            list($status, $available) = minfs_fetch_to_handle(
-                minfs_remote_url($base, $upstreamPath, $querySuffix),
-                $output
-            );
+            $remoteUrl = minfs_remote_url($base, $upstreamPath, $querySuffix);
+            $remoteHost = parse_url($base, PHP_URL_HOST);
+            if (function_exists('ddpp_diagnostics_log')) ddpp_diagnostics_log('minfs.upstream_attempt', array(
+                'filename' => $filename,
+                'upstream_host' => is_string($remoteHost) ? $remoteHost : '',
+                'upstream_path' => $upstreamPath
+            ));
+            list($status, $available, $transportError) = minfs_fetch_to_handle($remoteUrl, $output);
+            if (function_exists('ddpp_diagnostics_log')) ddpp_diagnostics_log('minfs.upstream_result', array(
+                'filename' => $filename,
+                'upstream_path' => $upstreamPath,
+                'http_status' => $status,
+                'transport_available' => $available,
+                'transport_error' => $transportError
+            ), $status === 200 ? 'INFO' : 'WARNING');
 
             $lastStatus = $status;
             $transportAvailable = $transportAvailable && $available;
@@ -237,18 +269,21 @@ function minfs_download($filename, $target, $upstreamBases, $querySuffix)
     fclose($output);
 
     if (!$transportAvailable) {
+        if (function_exists('ddpp_diagnostics_log')) ddpp_diagnostics_log('minfs.transport_unavailable', array('filename' => $filename), 'ERROR');
         @unlink($temporaryPath);
         http_response_code(503);
         exit;
     }
 
     if (!$downloaded) {
+        if (function_exists('ddpp_diagnostics_log')) ddpp_diagnostics_log('minfs.download_failed', array('filename' => $filename, 'last_http_status' => $lastStatus), 'ERROR');
         @unlink($temporaryPath);
         http_response_code($lastStatus === 404 ? 404 : 502);
         exit;
     }
 
     if (!@rename($temporaryPath, $target)) {
+        if (function_exists('ddpp_diagnostics_log')) ddpp_diagnostics_log('minfs.cache_store_failed', array('filename' => $filename), 'ERROR');
         @unlink($temporaryPath);
         http_response_code(503);
         exit;
@@ -271,8 +306,11 @@ $localPath = __DIR__ . DIRECTORY_SEPARATOR .
     str_replace('/', DIRECTORY_SEPARATOR, $filename);
 
 if (is_file($localPath)) {
+    if (function_exists('ddpp_diagnostics_log')) ddpp_diagnostics_log('minfs.cache_hit', array('filename' => $filename));
     minfs_send_file($localPath, $filename);
 }
+
+if (function_exists('ddpp_diagnostics_log')) ddpp_diagnostics_log('minfs.cache_miss', array('filename' => $filename));
 
 $querySuffix = minfs_legacy_query_suffix();
 minfs_download($filename, $localPath, $upstreamBases, $querySuffix);
