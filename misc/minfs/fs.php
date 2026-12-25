@@ -20,8 +20,8 @@ if (function_exists('ddpp_diagnostics_start')) {
 }
 
 $upstreamBases = array(
-    'https://shararam.ru/fs/',
-    'http://shararam.ru/fs/'
+    'https://www.shararam.ru/fs/',
+    'http://www.shararam.ru/fs/'
 );
 
 function minfs_valid_name($filename)
