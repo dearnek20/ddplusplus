@@ -39,14 +39,22 @@ check_game_launch(
     'PHP built-in server router must use fixed application handler paths'
 );
 check_game_launch(
-    strpos($router, "require __DIR__ . '/fs/fs.php';") !== false &&
-    strpos($router, 'proxyfs_valid_name') === false &&
-    strpos($router, 'require $routes[') === false &&
-    strpos($router, 'require $fsHandler') === false,
-    'resource routing must use a fixed handler and never dynamically select a PHP include'
+    strpos($router, "require __DIR__ . '/../misc/minfs/fs.php';") !== false &&
+    strpos($router, "require __DIR__ . '/../misc/proxyfs/fs.php';") !== false &&
+    strpos($router, "getenv('DDPP_FS_MODE')") !== false &&
+    strpos($router, "'minfs'") !== false &&
+    strpos($router, "'proxyfs'") !== false,
+    'built-in router must dispatch to one of the bundled FS handlers'
 );
 check_game_launch(
-    strpos($router, 'explode(\'/\', $filename)') !== false &&
+    strpos($router, "require __DIR__ . '/fs/fs.php';") !== false &&
+    strpos($router, 'require $routes[') === false &&
+    strpos($router, 'require $fsHandler') === false,
+    'installed FS handler must use a fixed path and never a request-selected PHP include'
+);
+check_game_launch(
+    strpos($router, 'explode(') !== false &&
+    strpos($router, '$filename') !== false &&
     strpos($router, "'..'") !== false &&
     strpos($router, "array('swf', 'png', 'jpg', 'jpeg')") !== false,
     'resource routing must reject traversal segments and non-media extensions'
