@@ -30,7 +30,7 @@ function minfs_valid_name($filename)
         return false;
     }
 
-    if (!preg_match('~\\A[A-Za-z0-9_.\\-/]+\\z~D', $filename)) {
+    if (!preg_match('~\A[A-Za-z0-9_.\-/]+\z~D', $filename)) {
         return false;
     }
 
@@ -56,7 +56,7 @@ function minfs_upstream_paths($filename)
     }
 
     $stem = pathinfo($filename, PATHINFO_FILENAME);
-    if (strlen($stem) < 3 || !preg_match('/\\A[A-Za-z0-9]+\\z/D', $stem)) {
+    if (strlen($stem) < 3 || !preg_match('/\A[A-Za-z0-9]+\z/D', $stem)) {
         return array($filename);
     }
 
@@ -65,7 +65,7 @@ function minfs_upstream_paths($filename)
 }
 
 /**
- * Older URLs append a short cache/version token after '?'. 
+ * Older URLs append a short cache/version token after '?'.
  * It is not part of the filename, but forwarding this safe token preserves
  * compatibility with the older storage links.
  */
@@ -73,7 +73,7 @@ function minfs_legacy_query_suffix()
 {
     foreach ($_GET as $key => $value) {
         if ($key !== 'filename' && $value === '' &&
-            preg_match('/\\A[A-Za-z0-9]{4,16}\\z/D', (string)$key)) {
+            preg_match('/\A[A-Za-z0-9]{4,16}\z/D', (string)$key)) {
             return '?' . rawurlencode((string)$key);
         }
     }
@@ -183,7 +183,7 @@ function minfs_fetch_to_handle($url, $output)
         $status = 0;
         if (isset($http_response_header) && is_array($http_response_header)) {
             foreach ($http_response_header as $responseHeader) {
-                if (preg_match('~^HTTP/\\S+\\s+(\\d{3})~', $responseHeader, $matches)) {
+                if (preg_match('~^HTTP/\S+\s+(\d{3})~', $responseHeader, $matches)) {
                     $status = (int)$matches[1];
                 }
             }
