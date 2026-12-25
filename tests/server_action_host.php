@@ -75,6 +75,17 @@ check_server_host(
     preg_match_all('/<cdata value="([a-f0-9]+)"\s*\/>/', $xml, $matches) === 4,
     'ServerAction response must preserve the four legacy encrypted payloads'
 );
+check_server_host(
+    strpos($xml, '<response NotAuthenticated="false">') !== false,
+    'authenticated ServerAction response must explicitly declare NotAuthenticated=false'
+);
+$systemXml = test_rc4('_level0', hex2bin($matches[1][1]));
+check_server_host(
+    strpos($systemXml, 'RPath="fs/3p897j5lf4e0j.swf"') !== false &&
+    strpos($systemXml, 'RVersion="49"') !== false,
+    'encrypted system payload must expose the expected root resource path and version'
+);
+
 $serversXml = test_rc4('_level0', hex2bin($matches[1][3]));
 check_server_host(
     strpos($serversXml, 'RTMPUrl="rtmp://ams.example.test:1935/daisy"') !== false,

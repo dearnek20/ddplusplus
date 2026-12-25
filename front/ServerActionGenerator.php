@@ -103,7 +103,7 @@ final class ServerActionGenerator
         $system = self::buildSystemXml();
 
         return '<?xml version="1.0" encoding="utf-8"?>
-<response>
+<response NotAuthenticated="false">
     <promotion>
         <i MRId="20106" State="1" />
         <i MRId="30896" State="7" />
